@@ -662,7 +662,7 @@ if SERVER_ROOT then
           and C:find('case G_TP_TRIGGER::CLOSER_UNTIL_TP:', 1, true), 'source: CLOSER_UNTIL_TP keeps its 1500 clamp (legacy behaviour unchanged)')
     check(C:find('if (tp_trigger >= G_TP_TRIGGER::OPEN_AT_TP && tp_trigger <= G_TP_TRIGGER::AT_TP)', 1, true)
           and C:find('return TrySettingsTrustSkill(target);', 1, true), 'source: only the new triggers take the new path')
-    check(C:find('const bool  forced    = tp >= 3000;', 1, true) and C:find('chosen_skill = tp_skills.back();', 1, true),
+    check(C:find('const bool  forced    = tp >= 3000;', 1, true) and (C:find('chosen_skill = tp_skills.back();', 1, true) or C:find('chosen_skill = OpeningWeaponSkill(target);', 1, true)), -- (2026-12-05: OpeningWeaponSkill skips area weapon skills)
           'source: the 3000-TP release and the opening-pick fallback')
     check(C:find('other.tp_trigger == G_TP_TRIGGER::OPENER || other.tp_trigger == G_TP_TRIGGER::OPEN_AT_TP', 1, true)
           and C:find('PMember->health.tp < 1000', 1, true), 'source: openers are not counted as closers; a closer needs 1000 TP')

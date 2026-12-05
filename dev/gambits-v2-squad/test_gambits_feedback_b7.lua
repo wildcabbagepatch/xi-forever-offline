@@ -390,5 +390,76 @@ do
     end
 end
 
+-- ================================================================= (0.4.17, 2026-12-05) Also out of combat (ooc)
+section('Also out of combat: Rule Set check, engine marker, wire flag "o", editor, share code format 4')
+do
+    local function r(t) t.id, t.on = t.id or 'r1', true; return t end
+    check(ai.c.ALSO_OUT_OF_COMBAT == 73, 'gambits.lua: ALSO_OUT_OF_COMBAT = 73')
+    local src = readAll(LUA_DIR .. '/squad_rulesets.lua')
+    check(src:find('set ooc = true on the rule instead', 1, true) ~= nil, 'the bare condition is refused in a Rule Set (it is a rule flag)')
+
+    SquadAlsoOocEngine = nil
+    check(not R.alsoOocReady(), 'an older xi_map: not ready')
+    check(not has(G.capsMore(), 'ooc1'), '... and no ooc1 cap for the editor')
+    SquadAlsoOocEngine = function() return 1 end
+    check(R.alsoOocReady(), 'the new xi_map: ready')
+    check(has(G.capsMore(), 'ooc1'), '... the editor gets the ooc1 cap')
+
+    local rule = { id = 'r1', on = true, target = 'PARTY', cond = { 'HPP_LT', 75 }, action = { 'family', 'CURE' }, ooc = true }
+    local wire = G.encodeRule(rule, 1)
+    check(wire and wire:sub(-2) == ',o', 'the wire: FLAGS "o" in field 16: ' .. tostring(wire))
+    local back = wire and G.decodeRule(wire, 1)
+    check(back and back.ooc == true and back.wake == nil, 'and back: ooc, no wake')
+    check(back and G.encodeRule(back, 1) == wire, 'encode(decode(x)) == x')
+    local both = G.decodeRule('1,PARTY,HPP_LT,40,,,f,CURE,,,,,,,,wo', 1)
+    check(both and both.wake == true and both.ooc == true, '"wo": Wake to act and Also out of combat together')
+    check(G.decodeRule('1,PARTY,HPP_LT,40,,,f,CURE,,,,,,,,x', 1) == nil, 'an unknown flag is refused')
+    local plain = G.encodeRule({ id = 'r1', on = true, target = 'PARTY', cond = { 'HPP_LT', 75 }, action = { 'family', 'CURE' } }, 1)
+    check(plain == '1,PARTY,HPP_LT,75,,,f,CURE,', 'a rule without ooc keeps the short form: ' .. tostring(plain))
+
+    check(problems(r({ target = 'PARTY', cond = { 'HPP_LT', 75 }, action = { 'family', 'CURE' }, ooc = true })) == '', 'ooc = true is valid')
+    check(has(problems(r({ target = 'PARTY', cond = { 'HPP_LT', 75 }, action = { 'family', 'CURE' }, ooc = 'yes' })), 'true or false'),
+        'ooc must be a boolean')
+    SquadAlsoOocEngine = nil
+    check(has(problems(r({ target = 'PARTY', cond = { 'HPP_LT', 75 }, action = { 'family', 'CURE' }, ooc = true })), 'updated map server'),
+        'an older xi_map: the check says it needs the new map server')
+    SquadAlsoOocEngine = function() return 1 end
+
+    local sq = readAll(LUA_DIR .. '/squad.lua')
+    check(sq:find('parts[#parts + 1] = { ai.c.ALSO_OUT_OF_COMBAT, 0 }', 1, true) ~= nil and sq:find('Rs.alsoOocReady()', 1, true) ~= nil,
+        'squad.lua adds the ALSO_OUT_OF_COMBAT marker only with the new xi_map')
+    local gc = readAll(SERVER_ROOT .. '/src/map/ai/helpers/gambits_container.cpp')
+    check(gc and gc:find('case G_CONDITION::ALSO_OUT_OF_COMBAT:', 1, true) ~= nil and gc:find('base == static_cast<uint16_t>(G_CONDITION::ALSO_OUT_OF_COMBAT)', 1, true) ~= nil,
+        'C++: the marker condition and the out-of-combat pass know it')
+    local cpp = readAll(SERVER_ROOT .. '/modules/custom/cpp/squad.cpp')
+    check(cpp and cpp:find('::lua.set_function("SquadAlsoOocEngine"', 1, true) ~= nil, 'xi_map registers SquadAlsoOocEngine')
+
+    -- the editor
+    local E = dofile(ADDON_DIR .. '/squad_editor.lua')
+    local row = { on = true, target = 'PARTY', cond = 'HPP_LT', arg = '75', kind = 'family', name = 'CURE', ooc = true }
+    check(E.needs_long(row), 'the editor: ooc needs the long form')
+    local ew = E.encode_rule(row)
+    check(ew == wire, 'the editor writes what the server writes: ' .. tostring(ew))
+    local eb = E.decode_rule('1,PARTY,HPP_LT,40,,,f,CURE,,,,,,,,wo')
+    check(eb and eb.wake == true and eb.ooc == true, 'the editor reads "wo"')
+    local edsrc = readAll(ADDON_DIR .. '/squad_editor.lua')
+    check(edsrc:find('Also out of combat##gsq-ooc', 1, true) and edsrc:find("M.cap('ooc1') or r.ooc", 1, true), 'the checkbox, shown with the ooc1 cap')
+
+    -- share code format 4
+    local C = dofile(ADDON_DIR .. '/share_code.lua')
+    local set = { job = 'WHM', name = 'Regen', rules = { { on = true, target = 'PARTY', cond = 'HPP_LT', arg = '75', kind = 'family', name = 'CURE', ooc = true } } }
+    local code, why = C.encode(set)
+    check(code and code:sub(1, 3) == 'GS4', 'a set with ooc: a format 4 code ' .. tostring(why or (code and code:sub(1, 8))))
+    local d = code and C.decode(code)
+    check(d and d.rules[1].ooc == true and d.rules[1].cond == 'HPP_LT', 'round trip keeps Also out of combat')
+    local p = C.encode({ job = 'WHM', name = 'Plain', rules = { { on = true, target = 'PARTY', cond = 'HPP_LT', arg = '50', kind = 'family', name = 'CURE' } } })
+    check(p and p:sub(1, 3) == 'GS1', 'a set without it stays format 1')
+    if OLD_ADDON and code then
+        local OldC = dofile(OLD_ADDON .. '/share_code.lua')
+        local od, owhy = OldC.decode(code)
+        check(od == nil and has(owhy, 'newer Gambits'), 'an older Gambits refuses the format 4 code: ' .. tostring(owhy))
+    end
+end
+
 io.write(string.format('\npassed %d, failed %d\n', passed, failed))
 os.exit(failed == 0 and 0 or 1)

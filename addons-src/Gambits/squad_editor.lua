@@ -156,9 +156,10 @@ function M.subject_label(of)
     return M.SUBJECT_NAMES[of or 'TARGET'] or tostring(of)
 end
 
--- true when a row needs the long wire form (server version 12): a third or fourth condition, a subject, Wake to act
+-- true when a row needs the long wire form (server version 12): a third or fourth condition, a subject, Wake to act,
+-- (0.4.17) Also out of combat
 function M.needs_long(r)
-    if r.cond3 ~= nil or r.cond4 ~= nil or r.wake == true then
+    if r.cond3 ~= nil or r.cond4 ~= nil or r.wake == true or r.ooc == true then
         return true
     end
 
@@ -422,7 +423,8 @@ function M.encode_rule(r)
         fields[10], fields[11] = s(r.level), s(r.id)
         fields[12], fields[13] = c('cond3', 'of3', 'or3'), s(r.arg3)
         fields[14], fields[15] = c('cond4', 'of4', 'or4'), s(r.arg4)
-        fields[16] = r.wake == true and 'w' or ''
+        -- (0.4.17) FLAGS "w" Wake to act, "o" Also out of combat (server cap ooc1)
+        fields[16] = (r.wake == true and 'w' or '') .. (r.ooc == true and 'o' or '')
         return table.concat(fields, ',')
     end
 
@@ -493,11 +495,12 @@ function M.decode_rule(text)
         r.arg3 = v(f[13])
         r.cond4, r.of4, r.or4 = c(f[14])
         r.arg4 = v(f[15])
-        if f[16] ~= '' and f[16] ~= 'w' then
+        if f[16] ~= '' and f[16] ~= 'w' and f[16] ~= 'o' and f[16] ~= 'wo' then
             return nil
         end
 
-        r.wake = f[16] == 'w' or nil
+        r.wake = string.find(f[16], 'w', 1, true) ~= nil or nil
+        r.ooc = string.find(f[16], 'o', 1, true) ~= nil or nil
         if (r.cond3 == nil and r.cond4 ~= nil) or (r.cond2 == nil and r.cond3 ~= nil) then
             return nil -- (conditions in order)
         end
@@ -3982,7 +3985,7 @@ function M.rule_short(r, cat)
         return prefix .. M.cond_short(p[1], p[2], cat)
     end, ' + ', ' or ')
     local text = string.format('%s: %s -> %s%s', M.roles_text(r) or M.TARGET_SHORT[r.target or ''] or M.target_label(r.target), when ~= '' and when or '?',
-        M.action_text(r), r.wake and ' (wakes)' or '')
+        M.action_text(r), (r.wake and ' (wakes)' or '') .. (r.ooc and ' (also out of combat)' or ''))
     if r.retry and tonumber(r.retry) and tonumber(r.retry) > 0 then
         text = text .. string.format(' (wait %s s)', r.retry)
     end
@@ -4011,7 +4014,7 @@ function M.rule_summary(r, cat)
         return prefix .. M.cond_text(p[1], p[2], cat)
     end, ' and ', ' or ')
     local text = string.format('%s: %s -> %s%s', M.roles_text(r) or M.TARGET_SUMMARY[r.target or ''] or M.target_label(r.target), when ~= '' and when or '(no condition)', M.action_text(r),
-        r.wake and ' (wakes the mate from resting in a fight)' or '')
+        (r.wake and ' (wakes the mate from resting in a fight)' or '') .. (r.ooc and ' (also between fights)' or ''))
     if r.retry and r.retry ~= '' and tonumber(r.retry) and tonumber(r.retry) > 0 then
         text = text .. string.format(' (then waits %s s)', r.retry)
     end
@@ -6569,6 +6572,27 @@ local function rule_editor(d, r, cat, readonly)
             .. 'When one of them acts (e.g. a Cure for a member below 40% HP), the mate stands up for that action and then rests again; '
             .. 'its other rules wait until the rest is over.')
         same(s(12))
+    end
+
+    -- (0.4.17, 2026-12-05, Discord Tetsu / Akiraheaven; server cap ooc1) Also out of combat: one rule for fights AND between
+    -- fights. Not with the condition "Out of combat" (that rule runs between fights only).
+    if M.cap('ooc1') or r.ooc then
+        local hasOoc = false
+        for _, key in ipairs({ 'cond', 'cond2', 'cond3', 'cond4' }) do
+            hasOoc = hasOoc or r[key] == 'OUT_OF_COMBAT'
+        end
+        if hasOoc then
+            r.ooc = nil
+        else
+            local ooc = { r.ooc == true }
+            if g.Checkbox('Also out of combat##gsq-ooc', ooc) then
+                r.ooc = ooc[1] or nil
+            end
+
+            tooltip('The rule runs in fights as usual and also between fights. Between fights it works like an "Out of combat" '
+                .. 'rule: on the mate itself or the party, spells and job abilities only, once you have stood still a few seconds.')
+            same(s(12))
+        end
     end
 
     -- (job expansion) the advanced conditions (skillchain, level, timer, random) only when asked for

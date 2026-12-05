@@ -2219,5 +2219,23 @@ do
     O.close()
 end
 
+section('21. (1.59) Pull levels "from": the lowest in the party or you (cap pullfrom, plvlfrom line)')
+do
+    local W = world()
+    W.command('/menu squad')
+    feed(W, { extra = { 'squadpanel:plvlfrom|0|53|Lowy', 'squadpanel:cap2|pullfrom' } })
+    W.clicks['##advanced'] = true; W.frame(); W.frame(1.2)
+    check(W.combos['##advplfrom'] == 'Lowest (Lowy 53)', 'the choice names whose level it is: ' .. tostring(W.combos['##advplfrom']))
+    local n = #W.sent + 1
+    W.openCombo, W.pick = '##advplfrom', 'You'; W.frame(); W.openCombo, W.pick = nil, nil
+    for _ = 1, 3 do W.frame(2.5) end
+    check(W.said('!squad camp levels from you', n) == 1, 'You sends !squad camp levels from you')
+    W.close()
+    local O = world()
+    O.command('/menu squad'); feed(O); O.clicks['##advanced'] = true; O.frame(); O.frame(1.2)
+    check(O.combos['##advplow'] ~= nil and O.combos['##advplfrom'] == nil, 'an older server (no cap pullfrom): Pull levels as before, no "from"')
+    O.close()
+end
+
 io.write(string.format('\npassed %d, failed %d\n', passed, failed))
 os.exit(failed == 0 and 0 or 1)

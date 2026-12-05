@@ -724,7 +724,8 @@ do
     refused(code:sub(1, #code - 5), 'check number', 'cut at the end')
     refused(code:sub(1, 10), 'check number', 'only the start')
     refused('GS1', 'too short', 'the prefix alone')
-    refused(code:gsub('^GS1', 'GS4'), 'newer Gambits', 'an unknown format version (GS4; GS2 is the F22 format since 0.4.0, GS3 and/or since 0.4.11)')
+    refused(code:gsub('^GS1', 'GS5'), 'newer Gambits',
+        'an unknown format version (GS5; GS2 is the F22 format since 0.4.0, GS3 and/or since 0.4.11, GS4 Also out of combat since 0.4.17)')
     refused(code:sub(1, 30) .. '0' .. code:sub(31), 'never has', 'a character outside Base58 (0)')
     refused('GS1' .. string.rep('z', SC.MAX_CODE), 'longer than any Rule Set code', 'oversized')
     refused('hello there', 'not a Gambits share code', 'random text')
