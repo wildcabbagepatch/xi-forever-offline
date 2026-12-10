@@ -23,7 +23,7 @@ foreach ($i in $interpreters) {
     Write-Host "---- syntax ($($i[0]))"
     & $i[1] $check $env:XITROVE_ADDON_DIR
     if ($LASTEXITCODE -ne 0) { $failed++ }
-    foreach ($t in 'test_protocol.lua', 'test_client.lua', 'test_bags.lua', 'test_view.lua', 'test_ui.lua') {
+    foreach ($t in 'test_protocol.lua', 'test_client.lua', 'test_bags.lua', 'test_sources.lua', 'test_view.lua', 'test_ui.lua') {
         Write-Host "---- $t ($($i[0]))"
         & $i[1] (Join-Path $here $t)
         if ($LASTEXITCODE -ne 0) { $failed++ }

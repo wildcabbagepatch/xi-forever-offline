@@ -79,7 +79,12 @@ local function valid_record(r, char, scope)
     if type(r) ~= 'table' or r.v ~= 2 or r.char ~= char or type(scope) ~= 'string' or r.scope ~= scope or type(r.reqid) ~= 'string' or not string.match(r.reqid, '^[%w_%-]+$')
         or #r.reqid > 32 or (r.op ~= 'put' and r.op ~= 'take' and r.op ~= 'merge' and r.op ~= 'move') or type(r.args) ~= 'table'
         or (r.op == 'merge' and #r.args ~= 1) or (r.op == 'move' and #r.args ~= 6)
-        or (r.op ~= 'merge' and r.op ~= 'move' and (#r.args < 4 or #r.args > 5)) then
+        or (r.op ~= 'merge' and r.op ~= 'move' and (#r.args < 4 or #r.args > 6)) then
+        return false
+    end
+
+    -- (2026-12-10) the bag a deposit came from: 0 / nothing = the inventory, else the Mog Satchel, Sack or Case
+    if r.src ~= nil and r.src ~= 0 and r.src ~= 5 and r.src ~= 6 and r.src ~= 7 then
         return false
     end
 
@@ -144,6 +149,12 @@ function C.new(deps)
             bagMode = nil,        -- the character's own choice "mates use their bags" (shown only)
             bagInfo = nil,        -- how full the bag shown is: { slot, name, used, capacity }
             bagsOff = nil,        -- this server has no squad bags (the code it answered): not offered in this session
+            src = 0,              -- (2026-12-10) where the left list comes from: 0 inventory, 5 Mog Satchel, 6 Mog Sack, 7 Mog Case
+            srcs = nil,           -- ...the open bags the server takes a deposit from (its "srcs" answer); nil = not known yet
+            srcsOff = nil,        -- ...this server takes deposits from the inventory only (the code it answered)
+            allAsk = nil,         -- (Store all) pressed: the question is open: the plan (see store_all_plan)
+            batch = nil,          -- (Store all) under way: one deposit after the other
+            mergeAfter = nil,     -- (Store all) Merge Stacks follows once the list allows it: { untilAt }
             noDirect = {},        -- stacks whose direct transfer the server refused as stale / gone: asked about first from then on
             refused = {},         -- item id -> the code with which the server refuses that kind of item (this session)
             status = { text = '', level = 'muted' },
@@ -307,6 +318,7 @@ function C.new(deps)
 
     -- ------------------------------------------------------------ what the answers mean
     local refresh_info, refresh_page, mark_unresolved, catalog_seed, scope_lost, refresh_bags
+    local refresh_sources, batch_stop -- (2026-12-10: other bags, Store all)
 
     -- the first `n` of a list (the one page the window shows without the whole-trove reading)
     local function first(rows, n)
@@ -518,6 +530,10 @@ function C.new(deps)
         end
 
         refresh_info()
+        if S.srcsOff == nil and S.srcsAsked then
+            refresh_sources() -- (a bag opened meanwhile)
+        end
+
         if S.pageLoaded then
             refresh_page()
         end
@@ -796,10 +812,18 @@ function C.new(deps)
         return string.format('%s %d x %s.', verb, p.qty, name_of(p.itemId))
     end
 
+    -- (2026-12-10) a slot is named with its bag: slot 3 of the inventory is not slot 3 of the Mog Satchel
+    local function direct_key(src, slot, id)
+        return 'i' .. tostring(src or 0) .. ':' .. tostring(slot) .. ':' .. tostring(id)
+    end
+
     local function resolved_done(r, confirmedLater)
         local p = S.pending
         clear_pending()
         S.sel, S.confirm = nil, nil
+        if S.batch ~= nil and p.op == 'put' then
+            S.batch.stored, S.batch.qty = S.batch.stored + 1, S.batch.qty + (p.qty or 0) -- (Store all: the next one follows on the next tick)
+        end
         if p.op == 'merge' then
             -- what the SERVER did (never the estimate shown before): from its answer, or from its status answer
             local freed = type(r) == 'table' and (r.freed or r.qty) or nil
@@ -858,7 +882,7 @@ function C.new(deps)
         if p ~= nil then
             -- what this refusal teaches about the stack or the item (see "selecting" below)
             if p.direct and (code == 'stale' or code == 'gone') then
-                S.noDirect[p.op == 'put' and ('i' .. tostring(p.slot) .. ':' .. tostring(p.itemId)) or ('t' .. tostring(p.row))] = true
+                S.noDirect[p.op == 'put' and direct_key(p.src, p.slot, p.itemId) or ('t' .. tostring(p.row))] = true
             end
 
             if p.op == 'put' and ITEM_POLICY[code] then
@@ -867,6 +891,10 @@ function C.new(deps)
                     S.sel.err = code
                 end
             end
+        end
+
+        if S.batch ~= nil then
+            batch_stop(P.message(code)) -- (Store all: the first refusal stops the rest)
         end
 
         if code == 'epoch' then
@@ -937,6 +965,10 @@ function C.new(deps)
         p.state, p.checks, p.nextCheck = 'unresolved', 0, now() + cfg.statusFirst
         save_pending()
         say('Transfer status is uncertain. Checking the server before allowing another transfer.', 'warn')
+        if S.batch ~= nil then
+            -- (Store all: nothing more goes while one is uncertain)
+            batch_stop('The last stack is being checked with the server.')
+        end
     end
 
     send_transfer = function()
@@ -986,13 +1018,16 @@ function C.new(deps)
     end
 
     -- why a transfer cannot start now (nil = it can). ignorePending: for sending the pending transfer itself again.
-    local function blocked(ignorePending)
+    -- ignoreBatch: for the next deposit of Store all itself (nothing else may start while it runs).
+    local function blocked(ignorePending, ignoreBatch)
         if S.char == nil then
             return 'Log in first.'
         elseif S.avail ~= nil then
             return P.message(S.avail)
         elseif S.pending ~= nil and not ignorePending then
             return 'A transfer is still being checked.'
+        elseif (S.batch ~= nil or S.mergeAfter ~= nil) and not ignoreBatch then
+            return 'Store all is under way.'
         elseif S.info == nil or not S.scopeFresh then
             return 'Waiting for the server...' -- (it has not said yet which world and character this is)
         elseif S.info.locked ~= '' then
@@ -1043,7 +1078,17 @@ function C.new(deps)
     -- asked about first from then on, and an item the server refuses for what it is is remembered for the session.
     local function direct_put(sel)
         return cfg.direct == true and sel.side == 'inv' and sel.view == nil and sel.extra == ZERO_EXTRA and (sel.flags or 0) == 0
-            and not S.noDirect['i' .. tostring(sel.slot) .. ':' .. tostring(sel.id)]
+            and not S.noDirect[direct_key(sel.src, sel.slot, sel.id)]
+    end
+
+    -- the words of "inv" (and the end of a deposit's words): the bag only when it is not the inventory, so a deposit
+    -- from the inventory goes out exactly as before
+    local function with_src(args, src)
+        if (src or 0) ~= 0 then
+            args[#args + 1] = src
+        end
+
+        return args
     end
 
     -- the row of the selection in a list that can be trusted as it stands, or nil
@@ -1084,14 +1129,15 @@ function C.new(deps)
     end
 
     function M.select_inventory(slot)
-        S.confirm, S.armed, S.mergeAsk = nil, nil, nil
-        local ok, item = pcall(deps.inventory.get, slot)
+        S.confirm, S.armed, S.mergeAsk, S.allAsk = nil, nil, nil, nil
+        local src = S.src or 0
+        local ok, item = pcall(deps.inventory.get, slot, src)
         if not ok or type(item) ~= 'table' or (item.id or 0) == 0 then
             S.sel = nil
             return
         end
 
-        local sel = { side = 'inv', slot = slot, id = item.id, count = item.count, extra = item.extra, flags = item.flags, qty = item.count }
+        local sel = { side = 'inv', slot = slot, src = src, id = item.id, count = item.count, extra = item.extra, flags = item.flags, qty = item.count }
         S.sel = sel
         if S.avail ~= nil then
             return
@@ -1103,12 +1149,13 @@ function C.new(deps)
         -- stack the player sees is decided afterwards, in check_deposit.
         local function current()
             local now_sel = S.sel
-            return (now_sel ~= nil and now_sel.side == 'inv' and now_sel.slot == slot) and now_sel or nil
+            return (now_sel ~= nil and now_sel.side == 'inv' and now_sel.slot == slot and (now_sel.src or 0) == src) and now_sel or nil
         end
 
         local askedAt = now()
+        local words = with_src({ slot }, src)
         sel.ask = function()
-            local job = enqueue('inv', { slot }, 'read', function(r)
+            local job = enqueue('inv', words, 'read', function(r)
                 local cur = current()
                 if cur == nil then
                     return
@@ -1135,7 +1182,7 @@ function C.new(deps)
             job.selRead = true
         end
 
-        drop_selection_reads('inv ' .. tostring(slot))
+        drop_selection_reads(key('inv', words))
         if S.refused[item.id] ~= nil then
             sel.err = S.refused[item.id] -- (the server refused this kind of item earlier in this session: not asked again)
         elseif direct_put(sel) then
@@ -1267,7 +1314,7 @@ function C.new(deps)
             return 'wait', 'Select an item in your inventory.'
         end
 
-        local ok, current = pcall(deps.inventory.get, sel.slot)
+        local ok, current = pcall(deps.inventory.get, sel.slot, sel.src or 0)
         if not ok or not same_slot(current, sel) then
             return 'stale', P.message('stale')
         end
@@ -1322,13 +1369,13 @@ function C.new(deps)
             end
 
             return begin_transfer({ reqid = id, op = 'put', itemId = sel.id, qty = sel.qty, slot = sel.slot, row = 0, plain = true, direct = true,
-                                    bag = S.bag, args = { id, sel.slot, sel.id, sel.qty, fp } })
+                                    bag = S.bag, src = sel.src or 0, args = with_src({ id, sel.slot, sel.id, sel.qty, fp }, sel.src) })
         end
 
         -- plain: the SERVER described this stack as having no signature and no data of its own (its "inv" answer)
         return begin_transfer({ reqid = id, op = 'put', itemId = v.itemId, qty = sel.qty, slot = sel.slot, row = 0,
                                 plain = v.signature == '' and v.extra == ZERO_EXTRA,
-                                bag = S.bag, args = { id, sel.slot, v.itemId, sel.qty, v.fp } })
+                                bag = S.bag, src = sel.src or 0, args = with_src({ id, sel.slot, v.itemId, sel.qty, v.fp }, sel.src) })
     end
 
     local function start_take(sel)
@@ -1634,6 +1681,266 @@ function C.new(deps)
 
         local id = new_reqid()
         return begin_transfer({ reqid = id, op = 'merge', itemId = 0, qty = 0, row = 0, slot = 0, args = { id } })
+    end
+
+    -- ------------------------------------------------------------ other bags (2026-12-10, Minx on Discord)
+    -- The left list shows the inventory or one of the bags a player carries everywhere: the Mog Satchel, Sack or Case
+    -- (S.src). A deposit from a bag is the same request with the bag as its last word; the server makes every check
+    -- against that bag. Which bags it accepts (and which are open for this character) it says with "srcs"; a server from
+    -- before this answers badreq, and only the inventory is offered.
+    refresh_sources = function()
+        if S.avail ~= nil or S.srcsOff ~= nil or S.char == nil then
+            return
+        end
+
+        enqueue('srcs', {}, 'read', function(r)
+            if r.ok then
+                S.srcs = r.sources
+                local still = (S.src or 0) == 0
+                for _, c in ipairs(r.sources) do
+                    still = still or c == S.src
+                end
+
+                if not still then
+                    M.set_source(0)
+                    say(P.message('closed'), 'bad')
+                end
+            elseif r.code == 'badreq' then
+                S.srcsOff, S.srcs = r.code, nil
+                if (S.src or 0) ~= 0 then
+                    M.set_source(0)
+                end
+            end
+        end)
+    end
+
+    -- the places the left list can show: { { id, name } }, the inventory first (only the inventory on an older server)
+    function M.sources()
+        local out = { { id = 0, name = P.SOURCES[0] } }
+        for _, c in ipairs(S.srcs or {}) do
+            out[#out + 1] = { id = c, name = P.SOURCES[c] or ('Bag ' .. c) }
+        end
+
+        return out
+    end
+
+    function M.source()
+        return S.src or 0, P.SOURCES[S.src or 0] or 'Inventory'
+    end
+
+    -- Show another bag on the left. Refused while Store all is under way (it works through the bag it started in).
+    function M.set_source(c)
+        c = tonumber(c) or -1
+        if P.SOURCES[c] == nil then
+            return false
+        end
+
+        if c == (S.src or 0) then
+            return true
+        end
+
+        if S.batch ~= nil then
+            say('Store all is still under way.', 'bad')
+            return false
+        end
+
+        S.src = c
+        if S.sel ~= nil and S.sel.side == 'inv' then
+            S.sel = nil
+        end
+
+        S.confirm, S.armed, S.allAsk = nil, nil, nil
+        drop_selection_reads(nil)
+        return true
+    end
+
+    -- ------------------------------------------------------------ Store all (2026-12-10, Akiraheaven on Discord)
+    -- Every stack of the selected item in the bag shown on the left goes into the place shown on the right, one deposit
+    -- after the other - each one an ordinary deposit with all its checks and its recovery note. Only plain stacks go
+    -- (the ones a single deposit also moves without asking first); any other stack of that item stays and is counted
+    -- as left out. One question for all of them. The first refusal stops the rest (what went in stays in). In the
+    -- trove, Merge Stacks follows (owner 2026-12-10), so the deposited stacks end up full.
+    local function plain_stack(item)
+        return type(item) == 'table' and (item.id or 0) ~= 0 and item.extra == ZERO_EXTRA and (item.flags or 0) == 0
+    end
+
+    -- -> { itemId, src, slots = { { slot, count } }, total, skipped } or nil (no stack of the item is selected)
+    function M.store_all_plan()
+        local sel = S.sel
+        if sel == nil or sel.side ~= 'inv' then
+            return nil
+        end
+
+        local src = sel.src or 0
+        local okMax, max = pcall(deps.inventory.max, src)
+        if not okMax or type(max) ~= 'number' then
+            return nil
+        end
+
+        local plan = { itemId = sel.id, src = src, slots = {}, total = 0, skipped = 0 }
+        for slot = 1, max do
+            local ok, item = pcall(deps.inventory.get, slot, src)
+            if ok and type(item) == 'table' and item.id == sel.id then
+                if cfg.direct == true and plain_stack(item) and not S.noDirect[direct_key(src, slot, item.id)] then
+                    plan.slots[#plan.slots + 1] = { slot = slot, count = item.count }
+                    plan.total = plan.total + (item.count or 0)
+                else
+                    plan.skipped = plan.skipped + 1
+                end
+            end
+        end
+
+        return plan
+    end
+
+    -- -> 'off' (nothing selected on the left) | 'refused' (the server refuses this item) | 'none' (fewer than two stacks
+    --    to move: Store does it) | 'busy' (under way) | 'ask' (the question is open) | 'ok', the text, the plan
+    function M.check_store_all()
+        local sel = S.sel
+        if sel == nil or sel.side ~= 'inv' then
+            return 'off', 'Select an item on the left.'
+        elseif S.batch ~= nil then
+            return 'busy', 'Store all is under way.'
+        elseif S.refused[sel.id] ~= nil then
+            return 'refused', P.message(S.refused[sel.id])
+        end
+
+        local plan = M.store_all_plan()
+        if plan == nil or #plan.slots < 2 then
+            return 'none', 'There is only one stack of this item to store.', plan
+        elseif S.allAsk ~= nil then
+            return 'ask', nil, plan
+        end
+
+        return 'ok', nil, plan
+    end
+
+    -- the button: opens the question (nothing is sent)
+    function M.store_all()
+        local why = blocked()
+        if why then
+            say(why, 'bad')
+            return false
+        end
+
+        local verdict, text, plan = M.check_store_all()
+        if verdict ~= 'ok' then
+            if text and verdict ~= 'ask' then
+                say(text, 'muted')
+            end
+
+            return false
+        end
+
+        S.confirm, S.armed, S.mergeAsk = nil, nil, nil
+        S.allAsk = plan
+        return true
+    end
+
+    function M.cancel_store_all()
+        S.allAsk = nil
+    end
+
+    local function batch_text(b)
+        local text = string.format('Stored %d of %d stack%s (%d x %s)', b.stored, #b.slots, #b.slots == 1 and '' or 's', b.qty, name_of(b.itemId))
+        if b.skipped > 0 then
+            text = text .. string.format('; %d left out (not a plain stack, or changed meanwhile)', b.skipped)
+        end
+
+        return text .. '.'
+    end
+
+    -- the run stops: what is under way is finished by the ordinary recovery, nothing more is sent
+    batch_stop = function(reason)
+        local b = S.batch
+        S.batch = nil
+        if b ~= nil then
+            say('Store all stopped. ' .. batch_text(b) .. (reason and (' ' .. reason) or ''), 'bad')
+        end
+    end
+
+    local step_batch
+    step_batch = function()
+        local b = S.batch
+        if b == nil or S.pending ~= nil then
+            return
+        end
+
+        if S.bag ~= b.bag then
+            return batch_stop('The place on the right changed.')
+        end
+
+        local why = blocked(false, true)
+        if why then
+            return batch_stop(why)
+        end
+
+        while b.next <= #b.slots do
+            local one = b.slots[b.next]
+            b.next = b.next + 1
+            local ok, item = pcall(deps.inventory.get, one.slot, b.src)
+            if ok and plain_stack(item) and item.id == b.itemId and not S.noDirect[direct_key(b.src, one.slot, item.id)] then
+                local sel = { side = 'inv', slot = one.slot, src = b.src, id = item.id, count = item.count, extra = item.extra, flags = item.flags,
+                              qty = item.count }
+                S.sel = sel
+                if start_put(sel) then
+                    return
+                end
+
+                return batch_stop()
+            end
+
+            b.skipped = b.skipped + 1 -- (the stack moved or changed since the question)
+        end
+
+        -- all done
+        S.batch, S.sel = nil, nil
+        say(batch_text(b) .. ((b.merge and b.stored > 0) and ' Merging stacks...' or ''), 'ok')
+        if b.merge and b.stored > 0 and S.mergeOff == nil then
+            S.mergeAfter = { untilAt = now() + 20 }
+        end
+    end
+
+    -- the player's yes
+    function M.confirm_store_all()
+        local plan = S.allAsk
+        S.allAsk = nil
+        if plan == nil then
+            return false
+        end
+
+        local why = blocked()
+        if why then
+            say(why, 'bad')
+            return false
+        end
+
+        S.confirm, S.armed = nil, nil
+        S.batch = { itemId = plan.itemId, src = plan.src, slots = plan.slots, next = 1, stored = 0, qty = 0, skipped = plan.skipped,
+                    bag = S.bag, merge = S.bag == 0 }
+        step_batch()
+        return true
+    end
+
+    -- Merge Stacks after Store all: as soon as the list allows it (it is read again after the deposits); given up
+    -- after a while, or when there is nothing to join
+    local function merge_after()
+        local m = S.mergeAfter
+        if m == nil or S.pending ~= nil or S.batch ~= nil then
+            return
+        end
+
+        local verdict = M.check_merge()
+        if verdict == 'ok' and blocked(false, true) == nil then
+            S.mergeAfter = nil
+            local id = new_reqid()
+            begin_transfer({ reqid = id, op = 'merge', itemId = 0, qty = 0, row = 0, slot = 0, args = { id } })
+        elseif verdict == 'none' or verdict == 'off' or now() > m.untilAt then
+            S.mergeAfter = nil
+            if verdict == 'wait' then
+                say('Stored. The trove was not read in time to merge: press Merge stacks.', 'muted')
+            end
+        end
     end
 
     -- the unresolved transfer: ask the server again now
@@ -2001,6 +2308,17 @@ function C.new(deps)
             refresh_info()
         end
 
+        -- (2026-12-10) which bags a deposit may come from: asked once, when nothing else waits (the trove is read first,
+        -- as fast as before) and only when the game shows this character a Mog Satchel, Sack or Case at all
+        if S.open and not S.srcsAsked and S.srcsOff == nil and S.info ~= nil and S.scopeFresh and S.avail == nil and S.cur == nil
+            and #S.queue == 0 and type(deps.inventory.open_bags) == 'function' then
+            local okB, any = pcall(deps.inventory.open_bags)
+            if okB and any == true then
+                S.srcsAsked = true
+                refresh_sources()
+            end
+        end
+
         if deps.engaged then
             local okE, engaged = pcall(deps.engaged)
             engaged = okE and engaged == true
@@ -2009,6 +2327,15 @@ function C.new(deps)
             end
 
             S.engaged = engaged
+        end
+
+        -- (Store all) the next deposit once the last one is settled, and Merge Stacks after the last
+        if S.batch ~= nil and S.pending == nil then
+            step_batch()
+        end
+
+        if S.mergeAfter ~= nil then
+            merge_after()
         end
 
         yield_ready()

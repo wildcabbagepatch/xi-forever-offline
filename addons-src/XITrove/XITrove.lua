@@ -20,7 +20,7 @@ still being checked). The theme a character picked is shared with the other XI: 
 
 addon.name    = 'XITrove'
 addon.author  = 'XI: Forever Offline'
-addon.version = '0.5.1'
+addon.version = '0.5.2'
 addon.desc    = 'XITrove: account-wide item storage.'
 addon.link    = ''
 
@@ -141,14 +141,32 @@ local function hex(bytes)
     return (string.gsub(bytes, '.', function(ch) return string.format('%02x', string.byte(ch)) end))
 end
 
+-- (2026-12-10) `container`: 0 / nil = the inventory, else the Mog Satchel (5), Sack (6) or Case (7) - the bags the
+-- left list can show (Ashita numbers them as the game does)
+local function container_of(container)
+    container = tonumber(container) or 0
+    return (container == 5 or container == 6 or container == 7) and container or 0
+end
+
 local inventory = {
-    max = function()
-        return memory():GetInventory():GetContainerCountMax(0) or 0
+    max = function(container)
+        return memory():GetInventory():GetContainerCountMax(container_of(container)) or 0
+    end,
+    -- does the game show this character an open Mog Satchel, Sack or Case? (then the server is asked which it takes)
+    open_bags = function()
+        local inv = memory():GetInventory()
+        for _, c in ipairs({ 5, 6, 7 }) do
+            if (inv:GetContainerCountMax(c) or 0) > 0 then
+                return true
+            end
+        end
+
+        return false
     end,
     -- one inventory slot as the game client holds it. extra: the first 24 of the item's 28 extra bytes (the part the
     -- server keeps), or nil when this Ashita does not give them.
-    get = function(slot)
-        local item = memory():GetInventory():GetContainerItem(0, slot)
+    get = function(slot, container)
+        local item = memory():GetInventory():GetContainerItem(container_of(container), slot)
         if item == nil or (item.Id or 0) == 0 or item.Id == 65535 then
             return nil
         end
@@ -236,8 +254,9 @@ function store.save(char, r)
     end
 
     local text = string.format('-- XITrove: a transfer that is still being checked with the server. Do not edit.\n'
-        .. 'return { v = 2, char = %q, scope = %q, reqid = %q, op = %q, itemId = %d, qty = %d, row = %d, slot = %d, created = %d, state = %q, args = { %s } }\n',
-        r.char, r.scope, r.reqid, r.op, r.itemId, r.qty, r.row or 0, r.slot or 0, r.created or 0, tostring(r.state), table.concat(args, ', '))
+        .. 'return { v = 2, char = %q, scope = %q, reqid = %q, op = %q, itemId = %d, qty = %d, row = %d, slot = %d, created = %d, state = %q, src = %d, args = { %s } }\n',
+        r.char, r.scope, r.reqid, r.op, r.itemId, r.qty, r.row or 0, r.slot or 0, r.created or 0, tostring(r.state), tonumber(r.src) or 0,
+        table.concat(args, ', '))
     local f = io.open(path .. '.tmp', 'wb')
     if not f then
         return false

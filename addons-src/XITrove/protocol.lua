@@ -658,6 +658,34 @@ decode.stat = function(lines)
     return r
 end
 
+-- (2026-12-10, Minx: "allow trove to see other bags") the places a deposit may come from besides the inventory:
+--   srcs|<container>|<container>|...   (5 Mog Satchel, 6 Mog Sack, 7 Mog Case; only open ones; none at all is allowed)
+-- inv, put and put to a bag then carry the container as their LAST word (nothing for the inventory, as before).
+-- A server from before this answers "srcs" with err|badreq: the addon then offers the inventory only.
+P.SOURCES = { [0] = 'Inventory', [5] = 'Mog Satchel', [6] = 'Mog Sack', [7] = 'Mog Case' }
+P.SOURCE_ORDER = { 0, 5, 6, 7 }
+
+decode.srcs = function(lines)
+    local f = lines[1] and lines[1].fields
+    if #lines ~= 1 or lines[1].kind ~= 'srcs' then
+        return nil
+    end
+
+    local r = { ok = true, sources = {} }
+    for _, word in ipairs(f) do
+        if word ~= '' then -- ("srcs" with no bag at all arrives as one empty field)
+            local c = num(word, 1, 255)
+            if c == nil or P.SOURCES[c] == nil then
+                return nil
+            end
+
+            r.sources[#r.sources + 1] = c
+        end
+    end
+
+    return r
+end
+
 -- the answer to "void <reqid>": voided = the server never carried that request out and now refuses it for good
 decode.void = function(lines)
     local f = lines[1] and lines[1].fields
@@ -703,7 +731,7 @@ P.MESSAGES = {
     trial      = 'An item with an active Magian trial cannot be stored.',
     split      = 'That item can only be moved as a whole.',
     linkshell  = 'Linkshell items cannot be stored.',
-    furnishing = 'Furnishings cannot be stored.',
+    furnishing = 'Mannequins cannot be stored.', -- (other furnishings can since 2026-12-10)
     slip       = 'Storage slips cannot be stored.',
     exdata     = 'That item cannot be stored (it carries data that belongs to this world or character).',
     gil        = 'Gil cannot be stored.',
@@ -724,6 +752,7 @@ P.MESSAGES = {
     nothing    = 'There is nothing to merge: no stored stacks can be joined into fewer.',
     nomerge    = 'This world cannot merge stacks yet (its database has to be updated first). Nothing was changed.',
     nobags     = 'Squad bags are not used in this world. Nothing was moved.',
+    closed     = 'That bag is not open for this character. Nothing was moved.',
     nomate     = 'There is no squad mate in that slot. Nothing was moved.',
     worn       = 'That squad mate wears this piece. Take it off first (Squads menu -> Gear). Nothing was moved.',
     version    = 'This XITrove addon and the server speak different versions. Update both.',
