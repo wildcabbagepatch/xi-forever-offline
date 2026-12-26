@@ -121,7 +121,7 @@ if newer:
     catalog = app.list_downloads
     manifest = tp_mod.load_manifest(kit)
     moved = {item["id"]: catalog.place(item)[0] for item in manifest if catalog.moved(item)}
-    ok({i for i, k in moved.items() if k == "addon"} == {"xiui", "autobot", "mobdb", "cadence", "checkmate", "momentum", "ffxiport", "chains", "journal"}
+    ok({i for i, k in moved.items() if k == "addon"} == {"xiui", "autobot", "mobdb", "cadence", "checkmate", "momentum", "chains", "journal"}
        and {i for i, k in moved.items() if k == "plugin"} == {"xiuiplus", "nameplate"}, f"which downloads moved: {moved}")
     def texts_of(widget, out):
         for child in widget.winfo_children():

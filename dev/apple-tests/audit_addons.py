@@ -62,6 +62,7 @@ CHECKS = {
     "weather": "Check /weather after a zone change.",
     "worldmonitor": "Requires the local monitor. A Hub connection alone lacks this service.",
     "xitrove": "Check /trove refresh with the server feature enabled.",
+    "port": "Open /port, check the map and make one trip.",
     "autobot": "Include its Movement helper in the test.",
     "xispeaks": "Requires the Windows voice companion.",
     "gambatte": "Legacy Crystal Boy core only.",
@@ -162,7 +163,7 @@ def inventory(files):
             continue
         if name in owned:
             mode = "Startup" if name in startup else "Enabled once" if name in enabled else {
-                "dlss5": "With DLSS", "hcicons": "Every play", "XITrove": "Conditional",
+                "dlss5": "With DLSS", "hcicons": "Every play", "XITrove": "Conditional", "Port": "Conditional",
                 "venture": "On demand"}.get(name, "Optional")
             group = "kit"
         elif name == "autologin":

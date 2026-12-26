@@ -340,6 +340,11 @@ S("xitrove", "rules", "Comforts", SWITCH, "XITrove account storage (test)",
       "every PLAY; when a check fails it stays off for that session and the log says why. Off = nothing is deleted: "
       "stored items wait until it is on again.",
   note="Use it on ONE PC per character. With \"play on another PC\", switch it on only on the PC that keeps the items.")
+S("port_window", "rules", "Comforts", SWITCH, "Port travel window",
+  tip="A window with a map (/port) for the Home Points, Survival Guides, gate crystals and Runic Portals you have unlocked: "
+      "1,000 gil or conquest points a trip, free within a city. Its button sits with Squads, Gambits and Trove; Port's "
+      "Options can make it separate or hide it. Needs Fast travel. Off = Port is not loaded; your favorites are kept. "
+      "Counts from the next PLAY. (wildthing)")
 S("short_quest_waits", "rules", "Comforts", SWITCH, "Short quest waits",
   tip="Chocobo's Wounds 1 minute between feedings (era: a game day each), Forge Your Destiny 1 hour at the forge "
       "(era: three game days), Aht Urhgan missions about 1 minute between missions (era: a game day or Japanese "

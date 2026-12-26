@@ -258,7 +258,7 @@
       "effect": "Answers with one line that the add-on hides."
     },
     "fpx": {
-      "what": "Used by the FFXIPort add-on.",
+      "what": "Used by the Port add-on.",
       "how": [["(typed by the add-on)", "you do not need it"]],
       "effect": "Answers the add-on."
     },

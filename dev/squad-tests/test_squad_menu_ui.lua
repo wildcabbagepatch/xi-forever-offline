@@ -1931,6 +1931,45 @@ do
     W2.close()
 end
 do
+    -- (1.93, owner 2026-12-26) the launcher's Port half: only while Port says its button belongs in the row (port.row),
+    -- lit by Port's own word (port.open + "/xifoport"); clicks send /port open and /port close; without Port nothing changes
+    local W = world({ cfg = 'theme=squad\nbutton_wide=true\n' })
+    local m = Ux.menu('squad')
+    local dir = W.dir .. '/config/addons/xiforever/Testcharone_1'
+    mkdir(dir); put(dir .. '/gambits.loaded', Ux.presence_text('0.3.9')); put(dir .. '/trove.loaded', Ux.presence_text('0.6.0'))
+    feed(W); W.frame(2.1); W.frame()
+    check(W.button('Squads##sm_open') and W.button('Gambits##sm_gsq') and W.button('Trove##sm_trove') and not W.button('Port##sm_port'),
+        'Port not loaded: Squads | Gambits | Trove as before')
+    check(slurp(dir .. '/menu.port') ~= nil and Ux.presence_valid(dir .. '/menu.port'), 'the menu says it is there, for Port')
+    local before = #W.sent + 1
+    W.clicks['Trove##sm_trove'] = true; W.frame(); W.frame()
+    check(W.said('/trove show', before) == 1, 'and the Trove half works without Port')
+    put(dir .. '/port.loaded', Ux.presence_text('1.4.0'))
+    W.frame(2.1); W.frame()
+    check(not W.button('Port##sm_port'), 'Port loaded with a separate or hidden button: no Port half')
+    put(dir .. '/port.row', Ux.presence_text('1.4.0'))
+    check(W.command('/xifoport') == true, 'Port\'s line "/xifoport" is stopped')
+    W.frame()
+    check(W.button('Port##sm_port') and W.button('Trove##sm_trove'), 'Port\'s button in the row: Squads | Gambits | Trove | Port, at the next frame')
+    check(W.sizes['Port##sm_port'][2] == W.sizes['Trove##sm_trove'][2], 'as high as the others')
+    check(not same(W.look['Port##sm_port'], m.c.sel), 'its window is closed: not lit')
+    local from = #W.sent + 1
+    W.clicks['Port##sm_port'] = true; W.frame(); W.frame()
+    check(W.said('/port open', from) == 1 and W.said('/port', from) == 1 and same(W.look['Port##sm_port'], m.c.sel), 'a click opens it ("/port open") and the half is lit at once')
+    put(dir .. '/port.open', Ux.presence_text('1.4.0')); W.command('/xifoport'); W.frame(1.5); W.frame(1.5)
+    check(same(W.look['Port##sm_port'], m.c.sel), 'Port says its window is shown: still lit')
+    from = #W.sent + 1
+    W.clicks['Port##sm_port'] = true; W.frame(); W.frame()
+    check(W.said('/port close', from) == 1, 'a second click closes it ("/port close")')
+    os.remove(dir .. '/port.open'); W.command('/xifoport'); W.frame()
+    check(not same(W.look['Port##sm_port'], m.c.sel), 'closed: no longer lit')
+    os.remove(dir .. '/port.row'); W.command('/xifoport'); W.frame()
+    check(not W.button('Port##sm_port') and W.button('Squads##sm_open') and W.button('Trove##sm_trove'), 'moved out of the row or unloaded: the other halves stay')
+    put(dir .. '/port.row', 'Port 1.4.0\npid=' .. string.format('%d', (Ux.process_id() or 1) + 1) .. '\n'); W.frame(2.1); W.frame()
+    check(Ux.process_id() == nil or not W.button('Port##sm_port'), 'a port.row left by another game process: no Port half')
+    W.close()
+end
+do
     -- item 5: Show Gambits shortcut off: a Squads-only button at the same place; /gambits and the cards' buttons stay
     local W = world({ cfg = 'theme=squad\nbutton_wide=true\nbutton_x=300\nbutton_y=180\nlauncher_gambits=false\n' })
     mkdir(W.dir .. '/config/addons/xiforever/Testcharone_1'); put(W.dir .. '/config/addons/xiforever/Testcharone_1/gambits.loaded', Ux.presence_text('0.3.9'))

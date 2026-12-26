@@ -1607,7 +1607,7 @@ RULES = [
         ("Gathering", ["main.HELM_SKILLS", "main.HELM_SKILL_RATE", "main.HELM_CLUSTER_RATE"]),
         ("Crafting", ["map.CRAFT_CHANCE_MULTIPLIER", "map.CRAFT_HQ_CHANCE_MULTIPLIER", "all_crafts", "main.GUILD_ALL_CONTRACTS"])]),
     ("Travel", "Getting around: warps, speed, mounts, Sneak and Invisible.", [
-        ("Getting around", ["fast_travel", "main.JEUNO_OP_WARP", "map.BASE_SPEED", "main.SNEAK_INVIS_DURATION_MULTIPLIER"]),
+        ("Getting around", ["fast_travel", "port_window", "main.JEUNO_OP_WARP", "map.BASE_SPEED", "main.SNEAK_INVIS_DURATION_MULTIPLIER"]),
         ("Mounts", ["main.MOUNTS", "map.MOUNT_SPEED", "main.ZONE_AUTO_DISMOUNT"])]),
     ("Content & quests", "Expansions, quests, Dynamis, Field Support and your nation.", [
         ("Expansions", ["main.ENABLE_COP", "main.ENABLE_TOAU", "pankration"]),

@@ -1832,6 +1832,7 @@ class RatesTab(tk.Frame):
         # (2026-12-03 evening) level 3, squad bags for the whole world: not released, so no box here; the new Rules page
         # shows it only where it may be shown (launcher_settings "xitrove_squad_bags", dev / preview)
         self.xitrove_squad_bags = tk.BooleanVar(value=bool(rates.get("xitrove_squad_bags", False)))
+        self.port_window = tk.BooleanVar(value=bool(rates.get("port_window", False)))   # (2026-12-26, wildthing) RULES > Comforts (launcher_pages shows it)
         self.ah_sim = tk.BooleanVar(value=rates.get("ah_sim", False))
         tk.Checkbutton(inner, text="Auction house simulator (stocks the auction house, buys what you list)", variable=self.ah_sim, bg=BG, fg=FG,
                        selectcolor=PANEL, activebackground=BG, activeforeground=FG).grid(row=R[1], column=0, columnspan=2, sticky="w", padx=6, pady=2)
@@ -2267,6 +2268,7 @@ class RatesTab(tk.Frame):
         rates["full_bags"] = bool(self.full_bags.get())
         rates["xitrove"] = bool(self.xitrove.get())
         rates["xitrove_squad_bags"] = bool(self.xitrove_squad_bags.get())
+        rates["port_window"] = bool(self.port_window.get())
         rates["modern_stacks"] = bool(self.modern_stacks.get())
         rates["spell_scrolls"] = bool(self.spell_scrolls.get())
         rates["squad_keep_gear"] = bool(self.squad_keep_gear.get())
@@ -6035,6 +6037,15 @@ class App(tk.Tk):
                 launcher_dlss5.sync_addon(HERE, cfg["ashita_dir"], cfg.get("ashita_boot", "phoenixsolo.ini"), log=self.say)
             except Exception as e:
                 self.say(f"Could not set up the /dlss5 window ({e}) - starting anyway.")
+            try:                              # (2026-12-26, wildthing) Port: with the game while its switch is on; an old FFXIPort moves across
+                import launcher_port
+                if launcher_port.sync(HERE, cfg["ashita_dir"], cfg.get("ashita_boot", "phoenixsolo.ini"),
+                                      self.rates.get("port_window"), log=self.say) and not self.rates.get("port_window"):
+                    self.rates["port_window"] = True          # (FFXIPort was in use: the switch says so from now on)
+                    self.rates_tab.port_window.set(True)
+                    core.save_rates(HERE, dict(self.rates, **getattr(self, "dlss5_kept", {})))
+            except Exception as e:
+                self.say(f"Could not set up Port ({e}) - starting anyway.")
             try:                              # era game files an FFXI update wrote over (Yumainai, Altair 2026-11-19)
                 for line in launcher_setup.check_era_dats(HERE, cfg.get("ffxi_client_dir", ""), log=self.say):
                     self.say(line)
@@ -7591,7 +7602,7 @@ class SetupWizard(tk.Tk):
               ("cadence", "Cadence: auto-attack and resting timers (loads switched off)", False),
               ("checkmate", "Checkmate: detailed monster check (loads switched off)", False),
               ("momentum", "Momentum: EXP and merit tracking (loads switched off)", False),
-              ("ffxiport", "FFXIPort: a teleport window, /port (loads switched off)", False), ("vanafish", "VanaFish: fishing bot, /vanafish (loads switched off)", False), ("vanacam", "VanaCam: camera presets and combat distance (loads switched off)", False), ("autobot", "AutoBot: for a second (dualbox) character", False))
+              ("vanafish", "VanaFish: fishing bot, /vanafish (loads switched off)", False), ("vanacam", "VanaCam: camera presets and combat distance (loads switched off)", False), ("autobot", "AutoBot: for a second (dualbox) character", False))
 
     def __init__(self, again=None):
         super().__init__()

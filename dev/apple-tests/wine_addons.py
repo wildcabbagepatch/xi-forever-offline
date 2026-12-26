@@ -32,6 +32,7 @@ SPECIAL = {
     "venture": "Open Ventures through Squads.",
     "worldmonitor": "Enable in Options > Addons before Play so the local monitor starts. Open /wm.",
     "xitrove": "Use Play with an eligible test world. Respect the launcher's eligibility check.",
+    "port": "Switch on Port travel window under Rules before Play. Open /port.",
 }
 OBSERVED = {"": "untested", "l": "loaded_only", "f": "load_failed", "a": "feature_failed",
             "r": "relog_failed", "p": "passed"}

@@ -587,7 +587,7 @@ def list_plugins(ashita_dir):
 
 # ---------- what an addon or plugin is (for the Addons page) ----------
 OWN_ADDONS = {"gambits", "autobox", "followme", "servermenu", "squadpanel", "crystalboy", "tetramaster", "stinkshell", "autora", "vanasync",
-              "gambitsrevamped", "squadsrevamped", "hcicons", "squadexp", "weather", "squadtrade", "squadpass", "craftzilla", "xitrove",
+              "gambitsrevamped", "squadsrevamped", "hcicons", "squadexp", "weather", "squadtrade", "squadpass", "craftzilla", "xitrove", "port",
               "worldmonitor", "discordpresence", "dlss5"}
 PLUGIN_NOTES = {"addons": "Runs Lua addons (keep this on).", "thirdparty": "Lets third-party plugins load.",
                 "screenshot": "Screenshots without the interface.", "minimap": "A minimap on screen.",
@@ -1201,6 +1201,9 @@ RATE_DEFAULTS.update({"xitrove": False})
 # (2026-12-03 evening) Level 3, squad bags for the whole world (squad-bags-levels-plan-2026-12-03.md): written to
 # main.XITROVE_SQUAD_BAGS only together with XITROVE_ENABLED (so the trove off = bags off, D1). Per PC like "xitrove".
 RATE_DEFAULTS.update({"xitrove_squad_bags": False})
+# (2026-12-26, wildthing) Port, the travel window (addons-src/Port, launcher_port.py): only whether the add-on loads with
+# the game on this PC, nothing for the server. Off unless the player switches it on; never in a shared profile.
+RATE_DEFAULTS.update({"port_window": False})
 XITROVE_CAPACITY = 1000          # stored stacks per account
 RATE_DEFAULTS.update({"crowds_chat": True, "crowds_chat_amount": "normal", "crowds_chat_ai": True})   # crowd chat (crowds_chat.lua)
 RATE_DEFAULTS.update({"crowds_field": True, "crowds_field_parties": 1})   # field parties (crowds_field.lua)
@@ -1588,7 +1591,7 @@ def load_rates(here):
             if field[0] in saved:
                 rates[field[0]] = clean_rate(field, saved[field[0]])
         _adopt_hand_edits(here, rates, saved)
-        for flag in ("all_crafts", "ah_sim", "era_exp", "conquest_sim", "xitrove", "xitrove_squad_bags"):
+        for flag in ("all_crafts", "ah_sim", "era_exp", "conquest_sim", "xitrove", "xitrove_squad_bags", "port_window"):
             if flag in saved:
                 rates[flag] = bool(saved[flag])
         if "ah_sim" not in saved:
@@ -1712,6 +1715,7 @@ PROFILE_DIR = "rate-profiles"
 PROFILE_SKIP = {"bots_head_start", "bots_head_start_done", "defaults_version", "training_dummies_explicit", FALLEN_RECALL_MERGED,   # (this PC's own one-time state)
                 "main.SQUAD_BODIES",                                                          # (2026-12-16: how this world's squadmates come is not a rate)
                 "main.SQUAD_ALLIANCES",                                                       # (2026-12-17: nor is whether it has alliances)
+                "port_window",                                                                # (an add-on on this PC)
                 "xitrove", "xitrove_ok", "xitrove_squad_bags"}                    # (XITrove is switched on per PC, never by a shared profile)
 
 
@@ -1803,6 +1807,7 @@ def apply_preset(rates, name):
                          ("squad_call_cooldown", 5), ("full_bags", True), ("modern_stacks", True), ("spell_scrolls", False), ("squad_keep_gear", False), ("training_dummies", False), ("training_dummies_explicit", False), ("bots_pass_loot", True), ("squad_all_gear", False),
                          ("xitrove", False),      # (a preset never switches XITrove on or off: it keeps what this PC has)
                          ("xitrove_squad_bags", False),
+                         ("port_window", False),  # (nor does it touch Port: also what this PC has)
                          ("short_quest_waits", True), ("gear_scaling_sync", False), ("defense_skillups_always", False), ("dyna_currency_ah", False), ("weddings", True), ("pankration", True), ("wotg_nms", False), ("events", "date"), ("event_harvest", True), ("event_starlight", True), ("event_egg_hunt", True), ("event_horro", True), ("event_doll", True), ("event_new_year", True)):
         out[key] = rates.get(key, default)
     out["crowds_per_zone"] = rates.get("crowds_per_zone", 15)

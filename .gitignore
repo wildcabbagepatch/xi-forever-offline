@@ -179,6 +179,7 @@
 !/worlds.json
 # (XITrove M3) the one place where the kit decides whether character or warehouse data may be replaced
 !/launcher_trove.py
+!/launcher_port.py
 # (2026-11-21) used by the launcher but never shipped before: item stacks (Egon's report), character transfer, patch notes page
 !/stack_mode.py
 !/dyna_ah.py
@@ -312,6 +313,7 @@
 !/addons-src/autologin/
 !/addons-src/squadtrade/
 !/addons-src/XITrove/
+!/addons-src/Port/
 # (2026-12-03) squad mates beside you stop holding you up (Kiko)
 !/addons-src/squadpass/
 !/addons-src/craftzilla/
