@@ -106,12 +106,13 @@ M.say = say
 -- (0.4.28, 2026-12-09, server cap smart1) h = curefit: "Cure to fit", no name; a = cleanse: "Remove ailment", the name =
 -- the ticked ailments as a number (M.AILMENTS: the sum of their bits, 1-511)
 local KIND_CODE = { family = 'f', ja = 'j', spell = 's', ranged = 'r', nuke = 'n', burst = 'b', burstcap = 'c', gaweak = 'g', pact = 'p', enweak = 'e', item = 'i',
-                    pet = 't', ws = 'w', curefit = 'h', cleanse = 'a', erase = 'z', shot = 'x', sata = 'k' } -- (0.4.29, server cap smart2) z = erase: the name = the ticked erasable effects (M.ERASABLES, 1-32767)
+                    pet = 't', ws = 'w', curefit = 'h', cleanse = 'a', erase = 'z', shot = 'x', sata = 'k', keepbuffs = 'u', weaken = 'd', regenfit = 'l', curagafit = 'q' } -- (0.4.29, server cap smart2) z = erase: the name = the ticked erasable effects (M.ERASABLES, 1-32767)
 local CODE_KIND = { f = 'family', j = 'ja', s = 'spell', r = 'ranged', n = 'nuke', b = 'burst', c = 'burstcap', g = 'gaweak', p = 'pact', e = 'enweak', i = 'item',
-                    t = 'pet', w = 'ws', h = 'curefit', a = 'cleanse', z = 'erase',
+                    t = 'pet', w = 'ws', h = 'curefit', a = 'cleanse', z = 'erase', u = 'keepbuffs', d = 'weaken', l = 'regenfit', q = 'curagafit',
                     k = 'sata', -- (0.4.37, server cap sata1) Sneak + Trick Attack, then the weapon skill NAME
                     x = 'shot' } -- (0.4.35, server cap shot1) a ranged attack with the ammunition NAME
-M.NAMED_KINDS   = { family = true, ja = true, spell = true, burstcap = true, pact = true, item = true, pet = true, ws = true, cleanse = true, erase = true, shot = true, sata = true }
+M.NAMED_KINDS   = { family = true, ja = true, spell = true, burstcap = true, pact = true, item = true, pet = true, ws = true, cleanse = true, erase = true, shot = true, sata = true,
+                    keepbuffs = true, weaken = true, curagafit = true }
 -- (0.4.28) "Remove ailment": the ailments in the order the server tries them (squad_smart.lua S.AILMENTS), with their bit
 M.AILMENTS = { { 1, 'Petrification', 'Stona' }, { 2, 'Sleep', 'Cure' }, { 4, 'Silence', 'Silena' }, { 8, 'Paralysis', 'Paralyna' },
                { 16, 'Doom / Curse', 'Cursna' }, { 32, 'Blindness', 'Blindna' }, { 64, 'Poison', 'Poisona' },
@@ -131,6 +132,151 @@ M.ERASABLES = { { 1, 'Slow', 'Slow' }, { 2, 'Bind', 'Bind' }, { 4, 'Weight', 'We
                 { 8192, 'Stat down', 'STR, DEX, VIT, AGI, INT, MND and CHR Down' },
                 { 16384, 'Anything else', 'Any other effect Erase can remove' } }
 M.ERASE_ALL, M.ERASE_DANGEROUS = 32767, 63
+-- (0.4.67, 2026-12-26, server cap smart3) u = keepbuffs: "Keep buffs up", the name = the ticked buffs (M.KEEP_BUFFS, 1-65535);
+-- d = weaken: "Weaken enemy", the name = the ticked spells (M.WEAKENS, 1-127) + 128 x what to do about resists (M.RESISTS).
+-- Each row: bit, label, the jobs that learn it up to level 75 and the level of its lowest tier, works on the mate itself only, what the tooltip adds. The bits
+-- are the server's (squad_smart.lua S.BUFFS, S.WEAKEN)
+M.KEEP_BUFFS = {
+    { 1, 'Haste', 'WHM40 RDM48' }, { 2, 'Refresh', 'RDM41 RUN62', false, 'Members without MP are skipped.' },
+    { 4, 'Protect', 'WHM7 RDM7 PLD10 SCH10 RUN20' }, { 8, 'Shell', 'WHM17 RDM17 PLD20 SCH20 RUN10' }, { 16, 'Regen', 'WHM21 RDM21 SCH18 RUN23' },
+    { 32, 'Protectra', 'WHM7', true, 'One cast reaches the party around it. It goes before Protect.' },
+    { 64, 'Shellra', 'WHM17', true, 'One cast reaches the party around it. It goes before Shell.' },
+    { 128, 'Auspice', 'WHM55', true, 'One cast reaches the party around it.' },
+    { 256, 'Phalanx', 'RDM33 RUN68', true }, { 512, 'Stoneskin', 'WHM28 RDM34 SCH44 RUN55', true },
+    { 1024, 'Blink', 'WHM19 RDM23 SCH29 RUN35', true, 'Not while Utsusemi is up.' }, { 2048, 'Aquaveil', 'WHM10 RDM12 SCH13 RUN15', true },
+    { 4096, 'Ice Spikes', 'BLM20 RDM40 SCH50 RUN65', true, 'Not while other spikes are up.' }, { 8192, 'Klimaform', 'SCH46', true },
+    { 16384, 'Firestorm', 'SCH44', true, 'Not while another storm is up.' },
+    { 32768, 'Reraise', 'WHM25 SCH35', true, 'A Scholar needs Addendum: White.' },
+}
+M.KEEP_BUFFS_ALL, M.KEEP_BUFFS_WIDE = 65535, { 1, 4, 8 }
+M.WEAKENS = {
+    { 1, 'Dia', 'WHM3 RDM1', false, 'Dia and Bio replace each other: only one of them can be ticked.' },
+    { 2, 'Bio', 'BLM10 RDM10 DRK15', false, 'Dia and Bio replace each other: only one of them can be ticked.' },
+    { 4, 'Slow', 'WHM13 RDM13' }, { 8, 'Paralyze', 'WHM4 RDM6' }, { 16, 'Blind', 'BLM4 RDM8' }, { 32, 'Gravity', 'RDM21' },
+    { 64, 'Poison', 'BLM3 RDM5 DRK6' },
+}
+M.RESISTS = { '0', '1', '2' }
+M.RESIST_LABELS = { ['0'] = 'Pause that spell 60 s after 2 resists', ['1'] = 'Keep trying', ['2'] = 'Leave that spell for this fight after 2 resists' }
+M.RESIST_HELP = {
+    ['0'] = 'After the pause it gets one more try, then pauses again if resisted. A spell that lands starts the count over.',
+    ['1'] = 'Tried again as soon as it is ready. Rules further down seldom get their turn while something is missing.',
+    ['2'] = 'Not cast on that monster again until the fight is over. A spell that lands starts the count over.',
+}
+M.SMART_ROWS = { keepbuffs = M.KEEP_BUFFS, weaken = M.WEAKENS }
+
+-- (0.4.68, 2026-12-26, server cap smart4) l = regenfit: "Regen to fit", no name; q = curagafit: "Curaga to fit", the name = how many
+-- members must be hurt (M.HURT, the server's S.CURAGA_LEAST to S.CURAGA_MOST). The jobs that learn the spells up to level 75.
+M.FIT_JOBS = { regenfit = 'WHM21 RDM21 SCH18 RUN23', curagafit = 'WHM16' }
+M.HURT = { '2', '3', '4', '5', '6' }
+-- (0.4.69, the owner: "it does not seem to know which spells can be used") the level at which the job, and the support job, learn a
+-- spell; nil for the support job when that is above what a support job reaches (cap: M.sub_cap, 37 on most servers)
+function M.learn_levels(learned, job, sub, cap)
+    local function at(who)
+        return who and tonumber(string.match(' ' .. learned .. ' ', ' ' .. who .. '(%d+) ')) or nil
+    end
+
+    local fromSub = at(sub)
+    return at(job), fromSub ~= nil and fromSub <= (cap or math.floor(M.PLAN_LEVEL / 2)) and fromSub or nil
+end
+
+function M.fit_job_ok(kind, job, sub, cap)
+    local main, fromSub = M.learn_levels(M.FIT_JOBS[kind] or '', job, sub, cap)
+    return job == nil or main ~= nil or fromSub ~= nil
+end
+
+-- why such a rule cannot be saved, or nil (the server's own check: squad_rulesets.lua R.fitProblem)
+function M.fit_problem(r)
+    if M.ENEMY_TARGETS[r.target] or r.target == 'PARTY_DEAD' or r.target == 'PARTY_FALLEN' then
+        return M.KIND_LABELS[r.kind] .. ' is for the mate itself or the party: choose another target'
+    end
+
+    local n = tonumber(r.name or '')
+    if r.kind == 'curagafit' and (n == nil or n < 2 or n > 6 or n ~= math.floor(n)) then
+        return 'choose how many members must be hurt for Curaga to fit (2-6)'
+    end
+
+    return nil
+end
+
+-- the ticks and the resist choice of a rule's name
+function M.smart_split(kind, name)
+    local value = math.floor(tonumber(name) or 0)
+    if kind == 'weaken' then
+        return value % 128, math.floor(value / 128) % 4
+    end
+
+    return value, 0
+end
+
+-- the rows offered: what the Rule Set's job, or the mate's support job at the level it reaches, learns, and what is ticked already
+function M.smart_rows(kind, mask, job, sub, cap)
+    local rows = {}
+    for _, row in ipairs(M.SMART_ROWS[kind] or {}) do
+        local main, fromSub = M.learn_levels(row[3], job, sub, cap)
+        if job == nil or main ~= nil or fromSub ~= nil or M.ailment_has(mask, row[1]) then
+            rows[#rows + 1] = row
+        end
+    end
+
+    return rows
+end
+
+-- what a tick box adds to its name, and why: nil = the mate can cast it now (or its level is not known here)
+function M.smart_row_note(row, job, mate, self)
+    local main, fromSub = M.learn_levels(row[3], job, mate and mate.sub, mate and M.sub_cap(mate))
+    if job ~= nil and main == nil and fromSub == nil then
+        return 'not usable', 'Neither the job nor the support job learns ' .. row[2] .. ' at a level it reaches: it is never cast.'
+    elseif row[4] and not self then
+        return 'Self only', row[2] .. ' works on the mate itself only: it is not cast on this target.'
+    elseif mate == nil or mate.job ~= job then
+        return nil
+    end
+
+    local level, subLevel = tonumber(mate.level), tonumber(mate.subLevel)
+    if level == nil or (main ~= nil and level >= main) or (fromSub ~= nil and (subLevel == nil or subLevel >= fromSub)) then
+        return nil
+    end
+
+    return 'Lv ' .. (main or fromSub), string.format('Learned at %slevel %d: it is cast from then on.', main and '' or 'support job ', main or fromSub)
+end
+
+-- the ticked names; on another target than the mate itself without those that would not be cast there
+function M.smart_text(kind, name, target)
+    local mask, names = M.smart_split(kind, name), {}
+    for _, row in ipairs(M.SMART_ROWS[kind] or {}) do
+        if M.ailment_has(mask, row[1]) and not (row[4] and target ~= nil and target ~= 'SELF') then
+            names[#names + 1] = row[2]
+        end
+    end
+
+    return #names > 0 and table.concat(names, ', ') or '?'
+end
+
+-- why such a rule cannot be saved, or nil (the server's own check: squad_rulesets.lua R.smartProblem)
+function M.smart_problem(r)
+    local mask, mode = M.smart_split(r.kind, r.name)
+    if r.kind == 'weaken' then
+        if mask < 1 or mode > 2 then
+            return 'tick at least one spell for Weaken enemy'
+        elseif M.ailment_has(mask, 1) and M.ailment_has(mask, 2) then
+            return 'Dia and Bio replace each other: tick one of them'
+        elseif not M.ENEMY_TARGETS[r.target] then
+            return 'Weaken enemy goes on an enemy: choose the target Enemy'
+        end
+
+        return nil
+    end
+
+    if mask < 1 or mask > M.KEEP_BUFFS_ALL then
+        return 'tick at least one buff for Keep buffs up'
+    elseif M.ENEMY_TARGETS[r.target] or r.target == 'PARTY_DEAD' or r.target == 'PARTY_FALLEN' then
+        return 'Keep buffs up is for the mate itself or the party: choose another target'
+    elseif r.target ~= 'SELF' and r.target ~= 'TRIGGER_TARGET_ACTION_SELF' and M.smart_text(r.kind, r.name, r.target) == '?' then
+        return 'the ticked buffs work on the mate itself only: choose the target Self, or tick one that works on others'
+    end
+
+    return nil
+end
 function M.erase_text(mask)
     mask = tonumber(mask) or 0
     if mask == M.ERASE_ALL then
@@ -710,6 +856,17 @@ function M.scope_allowed(r)
         return true
     end
 
+    -- (0.4.67) Haste, Protect and Shell reach the alliance; the other ticked buffs stay in the party
+    if r.kind == 'keepbuffs' then
+        for _, bit in ipairs(M.KEEP_BUFFS_WIDE) do
+            if M.ailment_has(r.name, bit) then
+                return true
+            end
+        end
+
+        return false
+    end
+
     local list = S.wide and S.wide.by and ({ family = S.wide.by.f, spell = S.wide.by.s, ja = S.wide.by.j })[r.kind or '']
     if S.wide == nil or S.wide.by == nil then
         return nil
@@ -728,7 +885,7 @@ M.REACH_WHO = {
 M.SONG_NAMES = { MINUET = true, MADRIGAL = true, MARCH = true, BALLAD = true, MINNE = true, PAEON = true, MAMBO = true, ETUDE = true,
                  CAROL = true, PRELUDE = true, MAZURKA = true, HYMNUS = true, MINNE_ = true }
 function M.reach_note(r)
-    local name = string.upper(r.name or '')
+    local name = string.upper(M.FIT_JOBS[r.kind or ''] and r.kind or r.name or '')
     for _, entry in ipairs(M.REACH_WHO) do
         if string.find(name, entry[1], 1, true) then
             return string.format('%s can only be cast on the caster\'s own party (the game\'s rule). For the whole alliance, put %s in '
@@ -1687,6 +1844,21 @@ function M.check_draft(d, cat)
             local n = tonumber(r.name or '')
             if n == nil or n < 1 or n > M.ERASE_ALL or n ~= math.floor(n) then
                 return 'rule ' .. i .. ': tick at least one effect for Erase'
+            end
+        end
+
+        -- (0.4.67) Keep buffs up, Weaken enemy: something ticked that can be cast on the target
+        if M.SMART_ROWS[r.kind] then
+            local why = M.smart_problem(r)
+            if why then
+                return 'rule ' .. i .. ': ' .. why
+            end
+        end
+
+        if M.FIT_JOBS[r.kind] then -- (0.4.68)
+            local why = M.fit_problem(r)
+            if why then
+                return 'rule ' .. i .. ': ' .. why
             end
         end
 
@@ -5844,13 +6016,13 @@ M.GEAR_MODES = { { 'fight', 'In a fight' }, { 'idle', 'Out of a fight' }, { 'res
 M.GEAR_MODES_HELP = 'In a fight: also while it stands back and its party fights. Out of a fight: walking, waiting, between pulls. '
     .. 'No change: its own outfit.'
 -- the actions a rule's gear set is worn for (the server's squad_rulesets.lua R.GEAR_SET_ACTIONS)
-M.GEAR_KINDS = { spell = true, family = true, nuke = true, burst = true, burstcap = true, gaweak = true, enweak = true, curefit = true,
-    cleanse = true, erase = true, ws = true, sata = true, ja = true, ranged = true, shot = true }
+M.GEAR_KINDS = { regenfit = true, curagafit = true, spell = true, family = true, nuke = true, burst = true, burstcap = true, gaweak = true, enweak = true, curefit = true,
+    cleanse = true, erase = true, keepbuffs = true, weaken = true, ws = true, sata = true, ja = true, ranged = true, shot = true }
 M.GEAR_WS_KINDS = { ws = true, sata = true }
 -- (0.4.46, server cap gearset2) the actions with a start of their own: the map server works out the cast time (Fast Cast)
 -- and the aim time (Snapshot) as they begin. Such a rule may name a second set, worn for that moment only (r.gss).
-M.GEAR_START_KINDS = { spell = true, family = true, nuke = true, burst = true, burstcap = true, gaweak = true, enweak = true, curefit = true,
-    cleanse = true, erase = true, ranged = true, shot = true }
+M.GEAR_START_KINDS = { regenfit = true, curagafit = true, spell = true, family = true, nuke = true, burst = true, burstcap = true, gaweak = true, enweak = true, curefit = true,
+    cleanse = true, erase = true, keepbuffs = true, weaken = true, ranged = true, shot = true }
 M.GEAR_EVERY = 20 -- seconds a job's list of names is kept before it is asked for again
 
 function M.gear_ready()
@@ -6169,6 +6341,10 @@ function M.rule_status_text(r, e, cat)
         short, long = 'someone is casting it', 'Another member is casting it on them already, so this one saves the MP.'
     elseif e.state == 8 and (r.kind == 'curefit' or r.kind == 'cleanse') then
         long = long .. ' Or another member is casting a cure on them already.'
+    elseif e.state == 8 and r.kind == 'regenfit' then
+        long = long .. ' They have Regen already, the wound is smaller than Regen, or another member is casting it on them.'
+    elseif e.state == 8 and r.kind == 'curagafit' then
+        long = long .. ' Too few members near each other are hurt, the wounds are smaller than Curaga, or another member is casting one.'
     end
 
     if (e.state == 9 or e.state == 10) and M.RULE_DETAILS[e.arg] then
@@ -6828,6 +7004,8 @@ M.KIND_LABELS   = { family = 'Best spell of a family', spell = 'Specific spell',
                     curefit = 'Cure to fit', cleanse = 'Remove ailment', -- (0.4.28, server cap smart1)
                     shot = 'Ranged attack with ...', -- (0.4.35, server cap shot1)
                     sata = 'Sneak + Trick Attack, then WS', -- (0.4.37, server cap sata1)
+                    keepbuffs = 'Keep buffs up', weaken = 'Weaken enemy', -- (0.4.67, server cap smart3)
+                    regenfit = 'Regen to fit', curagafit = 'Curaga to fit', -- (0.4.68, server cap smart4)
                     erase = 'Erase (chosen effects)' } -- (0.4.29, server cap smart2)
 -- (job expansion) offered for new rules: ranged (RNG/COR), nuke (the best nuke for the enemy's weakness) and burst (the
 -- best spell for the open magic burst window) too. (F10) burstcap only with the server update (M.f22_ready).
@@ -6837,10 +7015,10 @@ M.KIND_LABELS   = { family = 'Best spell of a family', spell = 'Specific spell',
 -- (0.4.14, 2026-12-03) item only when the server says "item1"
 -- (0.4.21, Gambits-only plan) ws only when the server says "ws1"; pet only when it says "pet1", for a Beastmaster,
 -- Dragoon or Puppetmaster mate
-M.NEW_KINDS     = { 'family', 'spell', 'curefit', 'cleanse', 'erase', 'ja', 'ws', 'sata', 'ranged', 'shot', 'nuke', 'gaweak', 'enweak', 'burst', 'burstcap', 'pact', 'pet', 'item' }
+M.NEW_KINDS     = { 'family', 'spell', 'curefit', 'curagafit', 'regenfit', 'cleanse', 'erase', 'keepbuffs', 'weaken', 'ja', 'ws', 'sata', 'ranged', 'shot', 'nuke', 'gaweak', 'enweak', 'burst', 'burstcap', 'pact', 'pet', 'item' }
 M.LATE_KINDS    = { burstcap = true } -- offered only when M.f22_ready()
 M.CAP_KINDS     = { gaweak = 'gaweak', pact = 'pact1', enweak = 'healer1', item = 'item1', pet = 'pet1', ws = 'ws1',
-                    curefit = 'smart1', cleanse = 'smart1', erase = 'smart2', shot = 'shot1', sata = 'sata1' } -- offered only when the server has this capability word
+                    curefit = 'smart1', cleanse = 'smart1', erase = 'smart2', shot = 'shot1', sata = 'sata1', keepbuffs = 'smart3', weaken = 'smart3', regenfit = 'smart4', curagafit = 'smart4' } -- offered only when the server has this capability word
 M.JOB_KINDS     = { pact = 'SMN', pet = { BST = true, DRG = true, PUP = true, SMN = true }, sata = { THF = true } } -- offered only for a mate of this main job (one, or a set)
 M.SUB_JOB_KINDS = { sata = true } -- (0.4.37) the support job counts too
 function M.kind_job_ok(kind, job, sub)
@@ -6862,12 +7040,29 @@ M.KIND_HELP     = {
         .. 'followed by themselves. A wound smaller than Cure I: no cast. Your conditions still say who is healed and from '
         .. 'what HP ("Party: HP < 75% -> Cure to fit"); "Best spell of a family: Cure" stays the choice for the biggest Cure '
         .. 'at once.',
+    regenfit = 'The Regen that fits the wound: the highest Regen the mate knows that does not give (much) more HP in its whole time '
+        .. 'than the target is missing. When that one is on recast or costs too much MP, the next lower one. A target that has '
+        .. 'Regen already is passed over and the next one is looked at, so "Lowest HP: HP < 85% -> Regen to fit" gives everybody '
+        .. 'below 85% one, the lowest first. A wound smaller than Regen: no cast. HP the target loses meanwhile is not counted.',
+    curagafit = 'The Curaga that fits the wounds: the highest Curaga that so many members need in full. With "at least 3 hurt" it '
+        .. 'looks at the third most hurt member, so one badly hurt member does not bring a big Curaga for the others. Only members '
+        .. 'the spell reaches (10 yalms around the one it is cast on) are counted. Too few are hurt: the next rule is tried, so it '
+        .. 'needs no condition ("Party: Always -> Curaga to fit"). One mate at a time casts it. Waking sleepers stays a rule of its '
+        .. 'own: "Party members: at least 2 asleep -> Curaga".',
+    keepbuffs = 'Casts the first ticked buff the target is missing, in a fixed order, at the highest tier the mate knows. Nothing is '
+        .. 'missing: the next member is looked at, then the next rule, so it needs no condition ("Party: Always -> Keep buffs '
+        .. 'up"). A buff on recast or without the MP for it is passed over and the next ticked one is cast. Some buffs work on '
+        .. 'the mate itself only: those need a rule with the target Self.',
+    weaken = 'Casts the first ticked spell that is not on the enemy yet, in a fixed order, at the highest tier the mate knows. What '
+        .. 'the enemy is immune to is skipped, and so is a spell on recast or without the MP for it. "If resisted" says what '
+        .. 'happens to a spell the enemy resists. Silence, Dispel and Sleep are rules of their own.',
     erase = 'Erase, when the target has one of the effects you tick and Erase can remove it now. Nothing ticked is on the '
         .. 'target: the rule does not act and the next rule is tried, so it needs no condition ("Party: Always -> Erase"). '
         .. 'The ticks decide WHEN, not WHAT: Erase itself removes one erasable effect at random, so with Slow ticked and a Dia '
         .. 'also on the target it may take the Dia, and is cast again until the Slow is gone.',
     cleanse = 'Removes one ailment the target has, from the ones you tick, with the spell that fits (Stona, Cure for sleep, '
-        .. 'Silena, Paralyna, Cursna, Blindna, Poisona, Viruna), always in that order. Erase has its own action. Nothing ticked is '
+        .. 'Silena, Paralyna, Cursna, Blindna, Poisona, Viruna), always in that order, but Doom goes before everything '
+        .. 'else, whoever has it. Erase has its own action. Nothing ticked is '
         .. 'on the target: the rule does not act and the next rule is tried, so it needs no condition ("Party: Always -> '
         .. 'Remove ailment"). Who gets it is the rule\'s target: "Mage: Remove ailment [Silence]" and "Party: Remove ailment '
         .. '[the dangerous ones]" are two rules that replace a row per ailment. A rule for one spell placed above still '
@@ -7441,6 +7636,14 @@ function M.action_text(r)
 
     if r.kind == 'erase' then
         return 'Erase: ' .. M.erase_text(r.name) -- (0.4.29)
+    end
+
+    if r.kind == 'curagafit' then
+        return 'Curaga to fit [at least ' .. tostring(r.name or '?') .. ' hurt]' -- (0.4.68)
+    end
+
+    if M.SMART_ROWS[r.kind] then
+        return M.KIND_LABELS[r.kind] .. ': ' .. M.smart_text(r.kind, r.name, r.target == 'TRIGGER_TARGET_ACTION_SELF' and 'SELF' or r.target) -- (0.4.67)
     end
 
     if r.kind == 'item' then
@@ -8600,6 +8803,40 @@ function M.set_action(r, kind, name)
             name = tostring(M.AILMENTS_DANGEROUS)
         elseif kind == 'erase' and name == nil then
             name = tostring(M.ERASE_DANGEROUS) -- (0.4.29)
+        elseif M.SMART_ROWS[kind] then
+            -- (0.4.67) starts with Protect and Shell on the party, or Dia, Slow and Paralyze on the enemy: what the job has of them
+            local weaken, mate = kind == 'weaken', M.mate()
+            if weaken ~= (M.ENEMY_TARGETS[r.target] == true) or r.target == 'PARTY_DEAD' or r.target == 'PARTY_FALLEN' then
+                r.target = weaken and 'TARGET' or 'PARTY'
+            end
+
+            if name == nil then
+                local rows = M.smart_rows(kind, 0, (S.draft and S.draft.job) or (mate and mate.job), mate and mate.sub, mate and M.sub_cap(mate))
+                local mask = 0
+                for _, row in ipairs(rows) do
+                    mask = mask + (M.ailment_has(weaken and 13 or 12, row[1]) and row[1] or 0)
+                end
+
+                if mask == 0 and rows[1] ~= nil then
+                    mask = rows[1][1]
+                    r.target = rows[1][4] and 'SELF' or r.target
+                end
+
+                name = tostring(mask)
+            end
+
+            r.ooc = not weaken and M.cap('ooc1') and true or nil
+        elseif M.FIT_JOBS[kind] then
+            -- (0.4.68) on the party; Regen from 90% HP down when the rule has no condition yet, Curaga for three hurt members
+            if M.ENEMY_TARGETS[r.target] or r.target == 'PARTY_DEAD' or r.target == 'PARTY_FALLEN' then
+                r.target = 'PARTY'
+            end
+
+            if kind == 'curagafit' then
+                name = name or '3'
+            elseif (r.cond == nil or r.cond == 'ALWAYS') and r.cond2 == nil then
+                r.cond, r.arg, r.of1, r.or1 = 'HPP_LT', '90', nil, nil
+            end
         end
 
         -- (0.4.14) "Use item" only works on the mate itself
@@ -10460,6 +10697,100 @@ function M.spell_note(r, cat, mate)
     return M.action_note(r, cat, mate)
 end
 
+-- (0.4.67) Keep buffs up and Weaken enemy: tick boxes for what the job has, All / None, and what to do about resists. The order
+-- is fixed; who gets it is the rule's target.
+function M.smart_picker(r, labelW)
+    local g = imgui()
+    local weaken = r.kind == 'weaken'
+    local mask, mode = M.smart_split(r.kind, r.name)
+    local mate = M.mate()
+    local job = (S.draft and S.draft.job) or (mate and mate.job)
+    local self = r.target == 'SELF' or r.target == 'TRIGGER_TARGET_ACTION_SELF'
+    -- (0.4.69) only what can be cast on this target is offered; what is ticked already stays, so it can be taken off
+    local rows, notes, onSelf, colW = {}, {}, {}, s(150)
+    for _, row in ipairs(M.smart_rows(r.kind, mask, job, mate and mate.sub, mate and M.sub_cap(mate))) do
+        if row[4] and not self and not M.ailment_has(mask, row[1]) then
+            onSelf[#onSelf + 1] = row[2]
+        else
+            local note, why = M.smart_row_note(row, job, mate, self)
+            rows[#rows + 1] = row
+            notes[row[1]] = note and { note, why } or nil
+            colW = note and s(240) or colW
+        end
+    end
+
+    same(s(6))
+    if button('All##gsq-smart-all') then
+        mask = 0
+        for _, row in ipairs(rows) do
+            local note = notes[row[1]] and notes[row[1]][1]
+            if note ~= 'Self only' and note ~= 'not usable' and not (weaken and row[1] == 2 and M.ailment_has(mask, 1)) then
+                mask = mask + row[1]
+            end
+        end
+    end
+    tooltip(weaken and 'Every spell below (Dia rather than Bio).' or 'Every buff below that works on this target.')
+    same(s(4))
+    if button('None##gsq-smart-none') then
+        mask = 0
+    end
+    tooltip('Start over with nothing ticked.')
+
+    local left = labelW or 0
+    for index, row in ipairs(rows) do
+        local col = (index - 1) % 3
+        if col > 0 then
+            g.SameLine(left + col * colW)
+        elseif g.SetCursorPosX and left > 0 then
+            g.SetCursorPosX(left)
+        end
+
+        local note = notes[row[1]]
+        local on = { M.ailment_has(mask, row[1]) }
+        if g.Checkbox(row[2] .. (note and (' (' .. note[1] .. ')') or '') .. '##gsq-smart-' .. row[1], on) then
+            mask = on[1] and (mask + row[1]) or (mask - row[1])
+            local other = weaken and ({ [1] = 2, [2] = 1 })[row[1]] or nil
+            if on[1] and other ~= nil and M.ailment_has(mask, other) then
+                mask = mask - other
+            end
+        end
+
+        tooltip('The highest ' .. row[2] .. ' the mate knows.' .. (row[5] and (' ' .. row[5]) or '') .. (note and (' ' .. note[2]) or ''))
+    end
+
+    if #onSelf > 0 then
+        if g.SetCursorPosX and left > 0 then
+            g.SetCursorPosX(left)
+        end
+
+        colored(M.theme.secondary, 'With the target Self also:')
+        tooltip('These are cast by a rule with the target Self only (Protectra, Shellra and Auspice then reach the party around it).')
+        for index = 1, #onSelf, 5 do
+            if g.SetCursorPosX and left > 0 then
+                g.SetCursorPosX(left)
+            end
+
+            colored(M.theme.secondary, table.concat(onSelf, ', ', index, math.min(index + 4, #onSelf)))
+        end
+    end
+
+    if weaken then
+        if g.SetCursorPosX and left > 0 then
+            g.SetCursorPosX(left)
+        end
+
+        g.Text('If resisted')
+        same(s(6))
+        width(s(300))
+        local pick = combo('##gsq-smart-resist', tostring(mode), M.RESISTS, function(v) return M.RESIST_LABELS[v] or '?' end,
+            function(v) return M.RESIST_HELP[v] end)
+        mode = tonumber(pick) or mode
+        tooltip((M.RESIST_HELP[tostring(mode)] or '') .. ' Counted for each mate and each monster.')
+    end
+
+    r.name = string.format('%d', mask + (weaken and 128 * mode or 0))
+end
+
 -- the action's name: spell family, specific spell or job ability, from the server's catalog (names only; details in
 -- the tooltip)
 local function name_picker(r, cat, labelW)
@@ -10470,6 +10801,10 @@ local function name_picker(r, cat, labelW)
     local g = imgui()
     if r.kind == 'burstcap' and M.f22_ready() then
         return -- (0.4.9: the Highest tier choice next to the action)
+    end
+
+    if M.SMART_ROWS[r.kind] then
+        return M.smart_picker(r, labelW)
     end
 
     -- (0.4.28, the owner: "be able to leave things out") Remove ailment: which ailments, as tick boxes, with two quick
@@ -10513,6 +10848,16 @@ local function name_picker(r, cat, labelW)
         end
 
         r.name = string.format('%d', math.max(0, math.min(erase and M.ERASE_ALL or M.AILMENTS_ALL, mask)))
+        return
+    end
+
+    if r.kind == 'curagafit' then
+        -- (0.4.68) how many members must be hurt
+        same(s(6))
+        width(s(130))
+        r.name = combo('##gsq-hurt', r.name or '3', M.HURT, function(v) return 'at least ' .. v .. ' hurt' end,
+            function(v) return string.format('The Curaga that member number %s of the most hurt ones needs in full.', v) end) or r.name
+        tooltip('How many members near each other must be hurt. The spell is chosen by the least hurt of them.')
         return
     end
 
@@ -10982,7 +11327,7 @@ local function rf_ticks(r, cat, labelW, label)
         for _, keys in ipairs(M.COND_SLOTS) do
             hasOoc = hasOoc or r[keys[1]] == 'OUT_OF_COMBAT'
         end
-        if hasOoc then
+        if hasOoc or r.kind == 'weaken' then
             r.ooc = nil
         else
             local ooc = { r.ooc == true }
@@ -10999,7 +11344,7 @@ local function rf_ticks(r, cat, labelW, label)
     -- (0.4.25, 2026-12-08, owner S5; server cap early1) Refresh early: a rule that casts a spell when a status is missing
     -- also casts it just before that status runs out. Only for a spell or a spell family.
     if M.cap('early1') or r.early then
-        if r.kind ~= 'spell' and r.kind ~= 'family' then
+        if r.kind ~= 'spell' and r.kind ~= 'family' and r.kind ~= 'keepbuffs' then
             r.early = nil
         else
             local early = { r.early == true }
@@ -11007,7 +11352,9 @@ local function rf_ticks(r, cat, labelW, label)
                 r.early = early[1] or nil
             end
 
-            tooltip('For a rule with the condition "Status: is missing" (e.g. Party: No Protect -> Protectra): the spell is '
+            tooltip(r.kind == 'keepbuffs' and 'A ticked buff is cast again just before it runs out (its cast time + 2 seconds before), so it '
+                .. 'never drops. Without the tick the rule waits until the buff is gone.'
+                or 'For a rule with the condition "Status: is missing" (e.g. Party: No Protect -> Protectra): the spell is '
                 .. 'cast again just before the effect runs out (its cast time + 2 seconds before), so the effect never drops. '
                 .. 'Without the tick the rule waits until the effect is gone.')
             same(s(12))
@@ -11161,9 +11508,12 @@ local function rf_action(r, cat, labelW, label)
     width(s(160))
     local kinds = {}
     local kindMate = M.mate()
+    local kindJob = (S.draft and S.draft.job) or (kindMate and kindMate.job)
     for _, k in ipairs(M.NEW_KINDS) do
         if (not M.LATE_KINDS[k] or M.f22_ready() or r.kind == k) and (not M.CAP_KINDS[k] or M.cap(M.CAP_KINDS[k]) or r.kind == k)
-            and (not M.JOB_KINDS[k] or (kindMate and M.kind_job_ok(k, kindMate.job, kindMate.sub)) or r.kind == k) then
+            and (not M.JOB_KINDS[k] or (kindMate and M.kind_job_ok(k, kindMate.job, kindMate.sub)) or r.kind == k)
+            and (not M.SMART_ROWS[k] or r.kind == k or #M.smart_rows(k, 0, kindJob, kindMate and kindMate.sub, kindMate and M.sub_cap(kindMate)) > 0)
+            and (not M.FIT_JOBS[k] or r.kind == k or M.fit_job_ok(k, kindJob, kindMate and kindMate.sub, kindMate and M.sub_cap(kindMate))) then
             kinds[#kinds + 1] = k
         end
     end

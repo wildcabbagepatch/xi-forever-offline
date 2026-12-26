@@ -68,8 +68,8 @@ for _, role in ipairs(M.ROLE_ORDER) do
 end
 -- refused: cut, changed, a subject that does not exist, the next format
 check(C.decode(code:sub(1, -4)) == nil, 'a cut code')
--- (v0.4.27: one letter past 9, A = 10 gear sets; v0.4.29: B = 11 the start set, C = 12 and D = 13 the alliance formats; GSE is the next format)
-check(select(2, C.decode('GSE' .. code:sub(4))):find('newer Gambits', 1, true), 'GSE (the next format) asks for an update')
+-- (v0.4.27: one letter past 9, A = 10 gear sets; v0.4.29: B = 11 the start set, C = 12 and D = 13 the alliance formats; E = 14, F = 15 Keep buffs up and Weaken enemy; GSG is the next format)
+check(select(2, C.decode('GSG' .. code:sub(4))):find('newer Gambits', 1, true), 'GSG (the next format) asks for an update')
 check(C.encode({ job = 'WAR', name = 'x', rules = { row({ target = 'SELF', cond = 'ALWAYS', of1 = 'NOBODY', kind = 'ranged' }) } }) == nil, 'an unknown subject')
 
 if OLD then

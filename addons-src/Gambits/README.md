@@ -144,6 +144,15 @@ Settings live in `config/addons/GambitsV2/` (per character). An unsaved draft is
   quick choices All and Dangerous). It is cast when the target has a ticked effect that Erase can remove now, and does
   nothing otherwise. The ticks decide when, not what: Erase itself removes one erasable effect at random. Needs the
   server's `smart2`. A Remove ailment rule saved with "Other (Erase)" keeps that tick and works as before.
+- **Keep buffs up, Weaken enemy (0.4.67):** two actions with tick boxes that replace a row for each spell. Keep buffs up casts
+  the first ticked buff the target is missing ("Party: Always -> Keep buffs up: Protect, Shell"); buffs that work on the mate
+  itself only need the target Self. Weaken enemy casts the first ticked spell that is not on the enemy (Dia, Bio, Slow, Paralyze,
+  Blind, Gravity, Poison) and has a choice for resists: pause that spell for 60 seconds after two (the default), keep trying, or
+  leave it for this fight. Both use the highest tier the mate knows and pass over what is on recast. They need the server's `smart3`.
+- **Regen to fit, Curaga to fit (0.4.68):** the tier is picked by the wound, like Cure to fit. Regen to fit casts the highest Regen
+  that does not give (much) more than the target is missing and passes over whoever has Regen ("Lowest HP: HP < 85% -> Regen to fit").
+  Curaga to fit casts the highest Curaga that so many members near each other need in full ("Party: Always -> Curaga to fit [at least
+  3 hurt]"); waking sleepers stays a rule of its own. They need the server's `smart4`.
 - **My hate, Enemy name and Enemy move (0.4.40):** "My hate below 80% -> Thunder III" compares this mate's hate with the highest
   on its enemy (100% = the mate has the most), so a nuker can stop before the monster turns. It is read before the action: one
   big nuke at 79% can still go past the tank. **Enemy name** is (or is not) one monster; **Enemy move** is true while the enemy

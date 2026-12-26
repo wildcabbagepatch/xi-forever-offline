@@ -739,7 +739,7 @@ do
     -- (0.4.36, 2026-12-12, Discord: "rule 2 cannot be shared exactly") every action of the editor has a code; format 6 only then
     do
         local NAME = { family = 'CURE', spell = 'CURE_II', ja = 'BERSERK', burstcap = '4', ws = 'RAGING_AXE', cleanse = '21', erase = '3', pact = 'PREDATOR_CLAWS',
-                       pet = 'FIGHT', item = 'FLASK_OF_ECHO_DROPS', shot = 'SLEEP_BOLT', sata = 'VIPER_BITE' }
+                       pet = 'FIGHT', item = 'FLASK_OF_ECHO_DROPS', shot = 'SLEEP_BOLT', sata = 'VIPER_BITE', keepbuffs = '12', weaken = '269', curagafit = '3' }
         local n, missing = 0, {}
         for kind in pairs(M.NAMED_KINDS) do if not NAME[kind] then missing[#missing + 1] = kind end end
         check(#missing == 0, 'the test names every kind with a name: ' .. table.concat(missing, ','))
@@ -748,12 +748,12 @@ do
             local c, why = SC.encode({ job = 'WAR', name = 'Kinds', rules = { r, row({ target = 'SELF', cond = 'ALWAYS', kind = 'ja', name = 'BERSERK' }) } })
             local back = c and SC.decode(c)
             local ok = back and M.encode_rule(back.rules[1]) == M.encode_rule(r) and back.rules[2].name == 'BERSERK'
-            check(ok and (c:sub(1, 3) == (i > 17 and 'GS7' or i > 7 and 'GS6' or 'GS1') or (kind == 'burstcap' and c:sub(1, 3) == 'GS2')), 'action "' .. kind .. '" survives the code: ' .. tostring(c and c:sub(1, 3) or why))
+            check(ok and (c:sub(1, 3) == (i > 18 and 'GSF' or i > 17 and 'GS7' or i > 7 and 'GS6' or 'GS1') or (kind == 'burstcap' and c:sub(1, 3) == 'GS2')), 'action "' .. kind .. '" survives the code: ' .. tostring(c and c:sub(1, 3) or why))
             n = n + 1
         end
-        check(n == 18, 'all 18 kinds: ' .. n)
+        check(n == 22, 'all 22 kinds: ' .. n)
         -- every kind the editor can save is in the list
-        for _, code2 in ipairs({ 'f', 'j', 's', 'r', 'n', 'b', 'c', 'g', 'p', 'e', 'i', 't', 'w', 'h', 'a', 'z', 'x', 'k' }) do
+        for _, code2 in ipairs({ 'f', 'j', 's', 'r', 'n', 'b', 'c', 'g', 'p', 'e', 'i', 't', 'w', 'h', 'a', 'z', 'x', 'k', 'u', 'd', 'l', 'q' }) do
             local r = M.decode_rule('1,TARGET,ALWAYS,,,,' .. code2 .. ',4,') or M.decode_rule('1,TARGET,ALWAYS,,,,' .. code2 .. ',,')
             local known = false
             for _, kind in ipairs(SC.KINDS) do known = known or (r ~= nil and r.kind == kind) end
@@ -770,8 +770,8 @@ do
         -- the codes written before are the same, and are still read
         check(code:sub(1, 3) == 'GS1', 'a set without the newer actions keeps its format 1 code')
     end
-    refused(code:gsub('^GS1', 'GSF'), 'newer Gambits',
-        'an unknown format version (GSF: one letter past 9 since v0.4.27, GSA = 10 gear sets, GSB = 11 the start set, GSC = 12 the alliance fields, GSD = 13 My hate below N% of the tank\'s; GS2 is the F22 format since 0.4.0, GS3 and/or since 0.4.11, GS4 Also out of combat since 0.4.17, GS5 Refresh early since 0.4.25, GS6 the newer actions since 0.4.36, GS7 Sneak + Trick Attack with a weapon skill since 0.4.37, GS8 My hate, Enemy name and Enemy move, and GS9 Its pet and the role Healer, since 0.4.40)')
+    refused(code:gsub('^GS1', 'GSG'), 'newer Gambits',
+        'an unknown format version (GSG; GSF = 15 Keep buffs up and Weaken enemy since 0.4.67; one letter past 9 since v0.4.27, GSA = 10 gear sets, GSB = 11 the start set, GSC = 12 the alliance fields, GSD = 13 My hate below N% of the tank\'s; GS2 is the F22 format since 0.4.0, GS3 and/or since 0.4.11, GS4 Also out of combat since 0.4.17, GS5 Refresh early since 0.4.25, GS6 the newer actions since 0.4.36, GS7 Sneak + Trick Attack with a weapon skill since 0.4.37, GS8 My hate, Enemy name and Enemy move, and GS9 Its pet and the role Healer, since 0.4.40)')
     refused(code:sub(1, 30) .. '0' .. code:sub(31), 'never has', 'a character outside Base58 (0)')
     refused('GS1' .. string.rep('z', SC.MAX_CODE), 'longer than any Rule Set code', 'oversized')
     refused('hello there', 'not a Gambits share code', 'random text')
@@ -979,7 +979,7 @@ do
     check(branch and branch:find('potentialTargets.push_back(PMember)', 1, true) and not branch:find('Cast', 1, true)
           and not branch:find('spell', 1, true) and not branch:find('PSpell', 1, true), 'the engine\'s role branch only adds candidates (no cast, no spell)')
     local sl = assert(readAll(LUA_DIR .. '/squad.lua'))
-    check(sl:find('addGambit(mob, target, condition, ruleAction(rule.action), rule.retry)', 1, true) ~= nil,
+    check(sl:find('addGambit(mob, target, condition, ruleAction(rule.action, rule.early == true), rule.retry)', 1, true) ~= nil,
           'squad.lua: the action (ruleAction) and the wait are passed exactly as before; only the target number carries the roles')
     -- non-song rules never turn the song filter on; songs keep reaching several members in one cast
     local J = dofile(LUA_DIR .. '/squad_jobs.lua')

@@ -92,6 +92,7 @@ try {
     @{ n = 'the plans window: lines sent per situation over 5 minutes 0.4.58j (test_gambits_traffic.lua)'; a = @('test_gambits_traffic.lua', $lua, $gl, $ja, $add, $Work) },
     @{ n = 'immunity names (test_gambits_window_texts.lua)'; a = @('test_gambits_window_texts.lua', $add, $Server) },
     @{ n = 'kept drafts, gear in Duplicate and Export, long names in codes 0.4.66 (test_gambits_review_fixes.lua)'; a = @('test_gambits_review_fixes.lua', $lua, $gl, $ja, $add, $Work) },
+    @{ n = 'Keep buffs up, Weaken enemy 0.4.67 (test_gambits_smart_rules.lua)'; a = @('test_gambits_smart_rules.lua', $lua, $gl, $ja, $add, $Work, $Server) },
     @{ n = 'Diabolos in the avatar lists 0.4.65 (test_gambits_diabolos.lua)'; a = @('test_gambits_diabolos.lua', $add) },
     @{ n = 'squad ability checks and merits (test_squad_ability_checks.lua)'; a = @('test_squad_ability_checks.lua', $Server) },
     @{ n = 'Stock sets as the default, pets and weapon skills as rows (server test_squad_stock_sets.lua)'; a = @((Join-Path $Server 'modules\custom\tests\test_squad_stock_sets.lua'), $Server) }

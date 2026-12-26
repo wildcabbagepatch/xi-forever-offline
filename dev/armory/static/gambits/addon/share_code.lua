@@ -24,7 +24,7 @@ VOCABULARY (format 1) must never be reordered or shortened: new words go to a ne
 
 local C = {}
 C.PREFIX = 'GS'
-C.VERSION = 14      -- the newest format this file writes and reads (it reads 1-13 too); the format is ONE character after GS: 1-9 a digit, 10 "A", 11 "B", 12 "C", 13 "D", 14 "E" (C.wire); 14 (2026-12-17, Gambits 0.4.61): as 12, written only for a set with The main tank is not on this monster; 13 (2026-12-14, alliances, Gambits 0.4.50): as 12, written only for a set with My hate below N% of the tank's, so an older Gambits says "update"; 12 (2026-12-14, alliances): the wide fields, after the start set (upstream's v0.4.29 took 11 for the start set: the alliance branch's 11 and 12 before it are 12 and 13 now; 10 and 11 of the alliance branch before v0.4.27, then written GS01 / GS02, became 11 and 12 there, as upstream's gear sets took 10); 11 (2026-12-15, written "B": a rule's gear set for the start of a cast, r.gss; only a set that has one is written so); 10 (2026-12-14, written "A" in the code: the format is one character): gear sets by name, on rules and for Fighting / Idle / Resting, never their pieces; 9 (2026-12-14): conditions about Its pet, the role Healer as a filter; 8 (2026-12-13): the conditions My hate, Enemy name and Enemy move; 7 (2026-12-12): Sneak + Trick Attack with a weapon skill; 6 (2026-12-12): the newer action kinds; 4 (2026-12-05): Also out of combat; 5 (2026-12-08): Refresh early
+C.VERSION = 15      -- the newest format this file writes and reads (it reads 1-14 too); the format is ONE character after GS: 1-9 a digit, 10 "A", 11 "B", 12 "C", 13 "D", 14 "E", 15 "F" (C.wire); 15 (2026-12-26, Gambits 0.4.67): as 12, written only for a set with Keep buffs up, Weaken enemy, Regen to fit or Curaga to fit; 14 (2026-12-17, Gambits 0.4.61): as 12, written only for a set with The main tank is not on this monster; 13 (2026-12-14, alliances, Gambits 0.4.50): as 12, written only for a set with My hate below N% of the tank's, so an older Gambits says "update"; 12 (2026-12-14, alliances): the wide fields, after the start set (upstream's v0.4.29 took 11 for the start set: the alliance branch's 11 and 12 before it are 12 and 13 now; 10 and 11 of the alliance branch before v0.4.27, then written GS01 / GS02, became 11 and 12 there, as upstream's gear sets took 10); 11 (2026-12-15, written "B": a rule's gear set for the start of a cast, r.gss; only a set that has one is written so); 10 (2026-12-14, written "A" in the code: the format is one character): gear sets by name, on rules and for Fighting / Idle / Resting, never their pieces; 9 (2026-12-14): conditions about Its pet, the role Healer as a filter; 8 (2026-12-13): the conditions My hate, Enemy name and Enemy move; 7 (2026-12-12): Sneak + Trick Attack with a weapon skill; 6 (2026-12-12): the newer action kinds; 4 (2026-12-05): Also out of combat; 5 (2026-12-08): Refresh early
 C.MAX_CODE = 6000   -- characters of one code (32 of the longest rules are far below this)
 C.MAX_RULES = 32
 C.MAX_TEXT  = 160  -- characters of one name in the code (2026-12-26: 48 was too short for three long effect names)
@@ -51,6 +51,13 @@ end
 -- (format 7, 2026-12-12) one more kind; only a set with it is written as format 7
 C.KINDS_6 = #C.KINDS
 C.KINDS[#C.KINDS + 1] = 'sata'
+-- (format 15, 2026-12-26) two more; only a set with one of them is written as format 15
+C.KINDS_7 = #C.KINDS
+C.KINDS[#C.KINDS + 1] = 'keepbuffs'
+C.KINDS[#C.KINDS + 1] = 'weaken'
+-- (0.4.68, 2026-12-26, before format 15 was out) and Regen to fit and Curaga to fit
+C.KINDS[#C.KINDS + 1] = 'regenfit'
+C.KINDS[#C.KINDS + 1] = 'curagafit'
 -- (format 8, 2026-12-13) written as format 7, but only for a set with one of these conditions: an older Gambits does not know them
 -- and must say "update"
 C.CONDITIONS_8 = { HATE_LT = true, HATE_GTE = true, ENEMY_NAMED = true, NOT_ENEMY_NAMED = true, ENEMY_MOVE = true }
@@ -434,6 +441,11 @@ function C.encode(d)
             version = math.max(version, 7)
         end
 
+        -- (format 15) ... or Keep buffs up, Weaken enemy, Regen to fit or Curaga to fit: the same layout as 12
+        if (KIND_IX[r.kind or ''] or 0) > C.KINDS_7 then
+            version = math.max(version, 15)
+        end
+
         -- (format 8) ... or one of the conditions C.CONDITIONS_8
         for _, key in ipairs({ 'cond', 'cond2', 'cond3', 'cond4' }) do
             if C.CONDITIONS_8[r[key] or ''] then
@@ -462,7 +474,7 @@ function C.encode(d)
             if C.CONDITIONS_13[r[key] or ''] then
                 version = math.max(version, 13)
             elseif C.CONDITIONS_14[r[key] or ''] then
-                version = 14
+                version = math.max(version, 14)
             end
         end
     end
@@ -868,7 +880,7 @@ function C.decode(text)
             end
 
             local kindIx = r.bits(format >= 6 and 5 or 3) + 1
-            row.kind = kindIx <= (format >= 7 and #C.KINDS or format >= 6 and C.KINDS_6 or C.KINDS_OLD) and C.KINDS[kindIx] or nil
+            row.kind = kindIx <= (format >= 15 and #C.KINDS or format >= 7 and C.KINDS_7 or format >= 6 and C.KINDS_6 or C.KINDS_OLD) and C.KINDS[kindIx] or nil
             if row.kind == nil or (row.kind == 'burstcap' and format < 2) then
                 error('unknown action kind in rule ' .. i, 0)
             end
