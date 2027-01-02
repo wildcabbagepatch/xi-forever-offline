@@ -99,8 +99,11 @@ class Made(unittest.TestCase):
     def test_both_on_then_off_gives_the_era_file_back_byte_for_byte(self):
         self.follow(True, True)
         got = self.lines()
-        self.assertEqual(got[55], omm.HELP % "geomancer")
-        self.assertEqual(got[57], omm.HELP % "rune fencer")
+        # (2027-01-02, seen in the game) a job's help text stands where the menu reads it: Weapon Skills is not listed,
+        # so Geomancer is the 26th category (line 53) and Rune Fencer the 27th (line 55)
+        self.assertEqual((got[49], got[51]), (omm.HELP % "dancer", omm.HELP % "scholar"))
+        self.assertEqual((got[53], got[55], got[57]), (omm.HELP % "geomancer", omm.HELP % "rune fencer", omm.HELP % "rune fencer"))
+        self.assertEqual(got[52], "line 52")                        # the Weapon Skills name: never ours
         self.assertEqual(got[0x0D86], "Name %d" % 0x0D86)
         self.assertEqual(got[0x06C8], "MeripoName868")              # no line in the original: left as the era has it
         self.assertTrue(os.path.isfile(os.path.join(self.game, omm.STATE)))
@@ -118,6 +121,18 @@ class Made(unittest.TestCase):
         self.assertEqual(got[48], "Name 48")
         self.assertEqual(got[54], "MeripoName27")
         self.assertEqual(got[0x0D40], "")
+        self.assertEqual((got[49], got[51], got[53], got[55]), (omm.HELP % "dancer", omm.HELP % "scholar", "Meripo 26 help text.", "Meripo 27 help text."))
+
+    def test_geomancer_and_rune_fencer_alone_have_their_help_text_at_both_places(self):
+        self.follow(False, True)
+        got = self.lines()
+        self.assertEqual((got[49], got[51]), (omm.HELP % "geomancer", omm.HELP % "rune fencer"))   # the 24th and 25th category then
+        self.assertEqual((got[53], got[55]), (omm.HELP % "geomancer", omm.HELP % "rune fencer"))
+        self.assertEqual((got[48], got[50], got[54]), ("MeripoName24", "MeripoName25", "Name 54"))
+        self.follow(True, True)
+        self.assertEqual((self.lines()[49], self.lines()[51]), (omm.HELP % "dancer", omm.HELP % "scholar"))
+        self.follow(False, False)
+        self.assertEqual(raw(self.path), self.era)
 
     def test_a_replaced_file_is_written_again_and_its_lines_are_what_goes_back(self):
         self.follow(True, True)
@@ -186,7 +201,7 @@ class Real(unittest.TestCase):
             self.assertEqual(written, len(ALL))
             got = [omm.text_of(line) for line in omm.read(raw(path))[1]]
             self.assertEqual((got[48], got[50], got[54], got[56]), ("Dancer", "Scholar", "Geomancer", "Rune Fencer"))
-            self.assertEqual(got[55], omm.HELP % "geomancer")
+            self.assertEqual((got[53], got[55]), (omm.HELP % "geomancer", omm.HELP % "rune fencer"))
             self.assertEqual((got[0x0600], got[0x0CC8], got[0x0D40], got[0x0D82]), ("Step Accuracy", "Enlightenment", "Mending Halation", "Rayke"))
             self.assertEqual(got[52], "MeripoName26")               # Weapon Skills stay hidden
             self.assertEqual(got[12], "Warrior")
