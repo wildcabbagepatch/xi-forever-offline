@@ -148,7 +148,7 @@ M.TIPS = {
 local function tankHealing()
     local C, style = K.C, plan.style;
     K.colorText(C.gold, 'Tank healing');
-    K.wrapped('When healers cure the active tank, the tank the monster is on. The first row that fits its jobs counts. "Gambit" leaves it to the healer\'s own rule.', C.dim);
+    K.wrapped('How low the active tank\'s HP may get before healers cure it. The active tank is the one the monster is on. The first row that fits its jobs counts. "Gambit" leaves it to the healer\'s own rule.', C.dim);
     local rows = plan.data.heal;
     local jobItems, busy = jobs(), M.moving();
     local jobW, pctW, onW = style.comboNeed(jobItems, LABELS), style.comboNeed(PERCENTS, LABELS), style.comboNeed({ 'on', 'off' }, { on = 'On', off = 'Off' });

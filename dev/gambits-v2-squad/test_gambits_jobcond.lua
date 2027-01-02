@@ -238,7 +238,7 @@ for _, name in ipairs({ 'Gambits.lua', 'share_code.lua', 'squad_editor.lua' }) d
     local web = readAll(ADDON_DIR .. '/../../dev/armory/static/gambits/addon/' .. name)
     check(web == nil or web == readAll(ADDON_DIR .. '/' .. name), 'the web page\'s copy of ' .. name .. ' is the same')
 end
-check(readAll(ADDON_DIR .. '/Gambits.lua'):find("addon.version = '0.4.76'", 1, true) ~= nil, 'Gambits 0.4.76')
+check(readAll(ADDON_DIR .. '/Gambits.lua'):find("addon.version = '0.4.77'", 1, true) ~= nil, 'Gambits 0.4.77')
 
 print(string.format('\n%d checks passed, %d failed', passed, failed))
 os.exit(failed == 0 and 0 or 1)

@@ -1277,6 +1277,7 @@ function M.set_role_state(r, role, state)
         return
     end
 
+    M.role_memory[r] = nil -- (a choice of the player's own: what the rule had before it no longer counts)
     M.set_role(r, 'in', role, state == 'in')
     M.set_role(r, 'out', role, state == 'out')
 end
@@ -1327,7 +1328,24 @@ function M.normalized_copy(r)
     return c
 end
 -- after the target changed: no role filter for a target without roles; the new target's own role leaves the lists
-function M.fit_roles(r)
+-- (0.4.77, 2027-01-02, Discord Jaymz: Ballad on the melee) oldTarget: the target before. What the rule had there is remembered
+-- (beside the rule, never in it: nothing of this is saved or shared) and comes back with that target: "Mage, never Melee" changed
+-- to Party member and back lost its "never Melee" without a word. Choosing a role by hand in between forgets it (M.set_role_state).
+M.role_memory = setmetatable({}, { __mode = 'k' }) -- [rule] = { [target] = { rolesIn, rolesOut } }
+function M.fit_roles(r, oldTarget)
+    if oldTarget ~= nil and oldTarget ~= r.target then
+        local memory = M.role_memory[r] or {}
+        M.role_memory[r] = memory
+        if M.ROLE_TARGET[oldTarget] then
+            memory[oldTarget] = { rolesIn = r.rolesIn, rolesOut = r.rolesOut }
+        end
+
+        local before = memory[r.target or '']
+        if before ~= nil then
+            r.rolesIn, r.rolesOut = before.rolesIn, before.rolesOut
+        end
+    end
+
     if not M.ROLE_TARGET[r.target or ''] then
         r.rolesIn, r.rolesOut = nil, nil
     elseif r.rolesIn or r.rolesOut then
@@ -9287,6 +9305,7 @@ end
 -- Sets the action kind (and name); another kind clears the name, a kind without a name has none
 function M.set_action(r, kind, name)
     if kind ~= r.kind then
+        local oldTarget = r.target
         r.kind, r.name = kind, nil
         -- (0.4.28) Remove ailment starts with the dangerous ones ticked
         if kind == 'cleanse' and name == nil then
@@ -9362,6 +9381,10 @@ function M.set_action(r, kind, name)
         -- (0.4.21) a weapon skill goes on the mate's enemy: target Self or Enemy
         if kind == 'ws' and r.target ~= 'SELF' and r.target ~= 'TARGET' then
             r.target = 'SELF'
+        end
+
+        if r.target ~= oldTarget then
+            M.fit_roles(r, oldTarget) -- (0.4.77: a role filter stayed on a target without roles, where no control removes it)
         end
 
         M.fit_enemy_conds(r) -- (0.4.41: the action may have moved the rule from the enemy to the mate)
@@ -11811,7 +11834,7 @@ local function rf_target(r, cat, labelW, label)
     end)
     tooltip((M.TARGET_HELP[r.target or ''] or 'Who the rule is about.') .. (M.SCOPE_TARGETS[r.target or ''] and reachNote or ''))
     if r.target ~= oldTarget then
-        M.fit_roles(r)
+        M.fit_roles(r, oldTarget)
         M.fit_fallen(r)
         M.fit_enemy_conds(r)
     end
